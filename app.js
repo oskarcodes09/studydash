@@ -695,9 +695,42 @@
     const root = $('#sheetRoot');
     if (root.classList.contains('hidden')) return;
     sheetRefresh = null;
-    const sh = root.querySelector('.sheet'); sh.classList.add('closing');
+    const sh = root.querySelector('.sheet');
+    if (sh.style.transform) { // finishing a swipe: slide out from where the finger left it
+      sh.style.transition = 'transform .2s ease-in'; sh.style.transform = 'translateY(100%)';
+      setTimeout(() => { root.classList.add('hidden'); sh.style.transition = ''; sh.style.transform = ''; }, 200);
+      return;
+    }
+    sh.classList.add('closing');
     setTimeout(() => { root.classList.add('hidden'); sh.classList.remove('closing'); }, 230);
   }
+  /* Swipe down to close: from the handle area anytime, or anywhere on the panel when it is scrolled to the top. */
+  (function swipeToClose() {
+    const sh = document.querySelector('#sheetRoot .sheet');
+    let y0 = 0, t0 = 0, dy = 0, active = false;
+    sh.addEventListener('touchstart', e => {
+      if (e.touches.length !== 1) return;
+      const onTop = e.target.closest('.sheet-top');
+      const inField = e.target.closest('input, textarea, select');
+      if (!onTop && (sh.scrollTop > 0 || inField)) return;
+      active = true; y0 = e.touches[0].clientY; t0 = Date.now(); dy = 0;
+    }, { passive: true });
+    sh.addEventListener('touchmove', e => {
+      if (!active) return;
+      dy = e.touches[0].clientY - y0;
+      if (dy <= 0) { if (sh.style.transform) sh.style.transform = ''; if (!e.target.closest('.sheet-top')) active = false; return; }
+      if (e.cancelable) e.preventDefault(); // stop the page bouncing while dragging the panel
+      sh.classList.add('dragging'); sh.style.transform = `translateY(${dy}px)`;
+    }, { passive: false });
+    const end = () => {
+      if (!active) return; active = false; sh.classList.remove('dragging');
+      const fast = dy > 40 && dy / Math.max(1, Date.now() - t0) > 0.5;
+      if (dy > 110 || fast) closeSheet();
+      else if (dy > 0) { sh.style.transition = 'transform .25s cubic-bezier(.2,.8,.2,1)'; sh.style.transform = ''; setTimeout(() => { sh.style.transition = ''; }, 260); }
+    };
+    sh.addEventListener('touchend', end); sh.addEventListener('touchcancel', end);
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') closeSheet(); });
+  })();
   function subjectOptions(sel, allowNone) {
     return (allowNone !== false ? `<option value="">${subjects().length ? '— None —' : 'No subjects yet'}</option>` : '') + subjects().map(s => `<option value="${esc(s.id)}" ${s.id === sel ? 'selected' : ''}>${esc(s.name)}</option>`).join('');
   }

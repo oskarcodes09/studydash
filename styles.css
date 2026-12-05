@@ -240,9 +240,14 @@ input[type=range] { width: 100%; accent-color: var(--teal); }
 /* Sheet */
 .sheet-root { position: fixed; inset: 0; z-index: 100; }
 .sheet-backdrop { position: absolute; inset: 0; background: rgba(3,4,12,.6); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); animation: fadeIn .25s; }
-.sheet { position: absolute; left: 0; right: 0; bottom: 0; max-height: 92vh; overflow-y: auto; -webkit-overflow-scrolling: touch; background: linear-gradient(180deg, #181b38, #10122a); border-top-left-radius: 26px; border-top-right-radius: 26px; border: 1px solid var(--line-strong); border-bottom: 0; padding: 8px 18px calc(var(--sab) + 22px); animation: sheetUp .35s var(--ease); box-shadow: 0 -20px 60px rgba(0,0,0,.5); }
+.sheet { position: absolute; left: 0; right: 0; bottom: 0; max-height: 86vh; overscroll-behavior: contain; overflow-y: auto; -webkit-overflow-scrolling: touch; background: linear-gradient(180deg, #181b38, #10122a); border-top-left-radius: 26px; border-top-right-radius: 26px; border: 1px solid var(--line-strong); border-bottom: 0; padding: 8px 18px calc(var(--sab) + 22px); animation: sheetUp .35s var(--ease); box-shadow: 0 -20px 60px rgba(0,0,0,.5); }
 .sheet.closing { animation: sheetDown .25s var(--ease) forwards; }
-.sheet-grab { width: 40px; height: 5px; border-radius: 5px; background: rgba(255,255,255,.2); margin: 0 auto 12px; }
+.sheet-top { position: sticky; top: -8px; z-index: 5; margin: -8px -18px 4px; padding: 10px 18px 6px; background: linear-gradient(#181b38 70%, rgba(24,27,56,0)); touch-action: none; cursor: grab; }
+.sheet-grab { width: 44px; height: 5px; border-radius: 5px; background: rgba(255,255,255,.28); margin: 0 auto; }
+.sheet-close { position: absolute; right: 12px; top: 6px; width: 36px; height: 36px; border-radius: 50%; border: 1px solid var(--line); background: rgba(255,255,255,.08); color: var(--text); font-size: 16px; line-height: 1; cursor: pointer; display: grid; place-items: center; }
+.sheet-close:active { transform: scale(.9); }
+.sheet.dragging { transition: none !important; animation: none !important; }
+.sheet h2 { padding-right: 44px; }
 .sheet h2 { margin: 4px 0 16px; font-size: 21px; letter-spacing: -.02em; }
 .sheet h3 { font-size: 13px; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); margin: 22px 0 8px; }
 @media (min-width: 700px) { .sheet { left: 50%; right: auto; bottom: 50%; transform: translate(-50%, 50%); width: 560px; border-radius: 26px; border-bottom: 1px solid var(--line-strong); max-height: 86vh; animation: fadeIn .25s; padding-bottom: 22px; } .sheet.closing { animation: fadeOut .2s forwards; } }

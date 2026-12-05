@@ -1,5 +1,5 @@
 /* StudyDash service worker: offline app shell. Google APIs are never cached. Bump VERSION on each deploy. */
-const VERSION = 'studydash-v2';
+const VERSION = 'studydash-v3';
 const SHELL = ['./', 'index.html', 'styles.css', 'app.js', 'core.js', 'config.js', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
 
