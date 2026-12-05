@@ -274,3 +274,7 @@ input[type=range] { width: 100%; accent-color: var(--accent); }
 .swatch.on { border-color: #fff; }
 a { color: var(--accent); }
 code { background: var(--panel-2); padding: 1px 5px; border-radius: 2px; font-size: 12px; }
+.catrow { background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius); padding: 8px 8px 8px 10px; margin-bottom: 6px; }
+.catrow input[type=color] { width: 38px; height: 38px; flex: none; }
+.catrow .icon-btn { width: 38px; height: 38px; }
+.summary { grid-template-columns: repeat(auto-fit, minmax(64px, 1fr)); }

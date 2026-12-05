@@ -7,6 +7,15 @@
   const PALETTE = ['#818cf8', '#2dd4bf', '#f472b6', '#fbbf24', '#60a5fa', '#a78bfa', '#34d399', '#fb7185', '#f97316', '#22d3ee'];
   const TOPIC_STATUSES = ['not_started', 'in_progress', 'revised', 'needs_revision'];
 
+  const STUDY_COLOR = '#22d3ee';
+  function defaultCategories() {
+    return [
+      { id: 'school', label: 'School', color: '#60a5fa', keywords: ['school', 'les', 'lessen', 'class', 'college', 'klas', 'schule', 'unterricht'] },
+      { id: 'work', label: 'Work', color: '#ffab00', keywords: ['work', 'werk', 'werken', 'shift', 'dienst', 'job', 'arbeit'] },
+      { id: 'life', label: 'Life', color: '#f472b6', keywords: ['sleep', 'slapen', 'slaap', 'routine', 'gym', 'workout', 'sport', 'breakfast', 'ontbijt', 'dinner', 'avondeten', 'shower', 'douche'] },
+      { id: 'private', label: 'Private', color: '#a78bfa', keywords: ['private', 'privé', 'self-study', 'zelfstudie', 'reading', 'lezen', 'project', 'side project', 'coding'] }
+    ];
+  }
   function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 9); }
 
   function emptyState() {
@@ -17,9 +26,10 @@
         weekStartsOn: 1, // Monday
         // Detection rules, not data. Editable in Settings.
         keywords: ['study', 'studie', 'studeren', 'leren', 'lernen', 'revision', 'huiswerk', 'homework', '#study'],
-        workKeywords: ['work', 'werk', 'werken', 'shift', 'dienst', 'job', 'arbeit'],
-        hourlyRate: 0,       // optional, for estimated gross earnings
-        calendars: {},       // calendarId -> { name, color, sync, category: 'auto'|'study'|'work'|'personal' }
+        categories: defaultCategories(),   // user-editable; 'study' is built in (keywords above)
+        fallbackCategory: 'life',          // for events that match nothing
+        hourlyRate: 0,       // optional, for estimated gross earnings (work category)
+        calendars: {},       // calendarId -> { name, color, sync, category: 'auto'|categoryId }
         autoCreateSubjects: false,
         writeBack: false,    // allow explicit "mark done in Google Calendar"
         authMode: 'popup',   // 'popup' | 'redirect'
@@ -54,6 +64,11 @@
     if (!s || typeof s !== 'object') return base;
     const out = Object.assign(base, s);
     out.settings = Object.assign(emptyState().settings, s.settings || {});
+    if (!(s.settings && Array.isArray(s.settings.categories))) {   // migrate from fixed study/work/personal
+      const cats = defaultCategories();
+      if (s.settings && Array.isArray(s.settings.workKeywords)) cats.find(c => c.id === 'work').keywords = s.settings.workKeywords.slice();
+      out.settings.categories = cats;
+    }
     for (const c of COLLECTIONS) out[c] = Object.assign({}, s[c] || {});
     out.meta = Object.assign({ lastCalendarSync: 0 }, s.meta || {});
     return out;
@@ -165,7 +180,13 @@
     }
     return best;
   }
-  const CATEGORIES = ['study', 'work', 'personal'];
+  /** Category definitions incl. built-in study: [{id,label,color,keywords}] */
+  function categoryList(state) {
+    return [{ id: 'study', label: 'Study', color: STUDY_COLOR, keywords: state.settings.keywords || [] }].concat(state.settings.categories || []);
+  }
+  function knownCategory(state, id) { return id === 'study' || id === 'ignore' || (state.settings.categories || []).some(c => c.id === id); }
+  function fallbackOf(state) { const f = state.settings.fallbackCategory; return knownCategory(state, f) && f !== 'ignore' ? f : ((state.settings.categories || [])[0] || {}).id || 'study'; }
+  const resolve = (state, id) => knownCategory(state, id) ? id : fallbackOf(state);   // e.g. legacy 'personal'
   /**
    * Category of a calendar event, checked in order:
    * 1. manual override on the event  2. calendar-wide category  3. all-day events -> 'allday' (not counted as hours)
@@ -174,18 +195,26 @@
    */
   function eventCategory(state, ev) {
     const m = state.eventMeta[ev.key];
-    if (m && m.category) return m.category;
+    if (m && m.category) return resolve(state, m.category);
     if (m && m.studyOverride === 'study') return 'study';            // legacy override
     const cal = state.settings.calendars[ev.calendarId] || {};
     const legacyNot = m && m.studyOverride === 'notstudy';
     const calCat = cal.category || (cal.allStudy ? 'study' : 'auto');
-    if (calCat !== 'auto' && !(legacyNot && calCat === 'study')) return calCat;
+    if (calCat !== 'auto' && !(legacyNot && calCat === 'study')) return resolve(state, calCat);
     if (ev.allDay) return 'allday';
-    const text = ev.summary + ' ' + (ev.description || '');
-    if (!legacyNot && (state.settings.keywords || []).some(k => containsWord(text, k))) return 'study';
-    if ((state.settings.workKeywords || []).some(k => containsWord(text, k))) return 'work';
-    if (!legacyNot && matchSubject(state, ev.summary)) return 'study';
-    return 'personal';
+    // keyword match across all categories: the longest (most specific) keyword wins; ties go to list order (study first)
+    const title = ev.summary || '', text = title + ' ' + (ev.description || '');
+    let best = null, bestLen = 0;
+    for (const c of categoryList(state)) {
+      if (legacyNot && c.id === 'study') continue;
+      for (const k of c.keywords || []) {
+        const kk = (k || '').trim();
+        if (kk.length > bestLen && containsWord(text, kk)) { best = c.id; bestLen = kk.length; }
+      }
+    }
+    if (best) return best;
+    if (!legacyNot && matchSubject(state, title)) return 'study';
+    return fallbackOf(state);
   }
   function isStudyEvent(state, ev) { return eventCategory(state, ev) === 'study'; }
   function subjectIdForEvent(state, ev) {
@@ -351,7 +380,7 @@
   const api = {
     DAY, COLLECTIONS, PALETTE, TOPIC_STATUSES, uid, emptyState, normalize, mergeState, mergeMap,
     startOfDay, addDays, startOfWeek, startOfMonth, overlap, daysUntil,
-    CATEGORIES, eventCategory, agenda, scheduledMs,
+    defaultCategories, categoryList, eventCategory, agenda, scheduledMs, STUDY_COLOR,
     eventKey, parseGEvent, reconcileCalendar, containsWord, matchSubject, isStudyEvent, subjectIdForEvent,
     guessSubjectName, autoCreateSubjects, calendarSynced, liveSubjects,
     studyBlocks, nonStudyEvents, manualTasks, liveSessions, weekTasks, actualMs, plannedMs, efficiency, bySubject,

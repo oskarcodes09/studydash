@@ -380,19 +380,22 @@
   function taskItem(t) {
     const col = subjColor(t.subjectId);
     const overdue = !t.completed && t.due && t.due < C.startOfDay(T());
-    const label = { assignment: 'ASSIGNMENT', revision: 'REVISION', work: 'WORK', personal: 'PERSONAL', other: 'TASK' }[t.kind] || 'TASK';
+    const kc = otherCats().find(c => c.id === t.kind), label = kc ? kc.label.toUpperCase() : ({ assignment: 'ASSIGNMENT', revision: 'REVISION', personal: 'PERSONAL', other: 'TASK' }[t.kind] || 'TASK');
     return `<div class="item ${t.completed ? 'done' : ''}" data-action="open-task" data-id="${esc(t.id)}">
       <span class="bar" style="background:${esc(col)}"></span>
       <button class="check ${t.completed ? 'on' : ''}" data-action="toggle-task" data-id="${esc(t.id)}" aria-label="Complete">${ICON.check}</button>
       <div class="grow"><div class="title">${esc(t.title)}</div>
-      <div class="sub"><span class="tag" style="--tc:${t.kind === 'work' ? CAT.work.color : t.kind === 'personal' ? CAT.personal.color : CAT.study.color}">${label}</span>${t.subjectId ? esc(subjName(t.subjectId)) : ''}${t.due ? ' · due ' + esc(fmtDate(t.due)) : ''}${overdue ? ' <span class="pill danger">overdue</span>' : ''}</div></div>
+      <div class="sub"><span class="tag" style="--tc:${esc(kc ? kc.color : t.kind === 'other' ? '#6b717c' : C.STUDY_COLOR)}">${esc(label)}</span>${t.subjectId ? esc(subjName(t.subjectId)) : ''}${t.due ? ' · due ' + esc(fmtDate(t.due)) : ''}${overdue ? ' <span class="pill danger">overdue</span>' : ''}</div></div>
     </div>`;
   }
   /* ---- categories & terminal helpers ---- */
-  const CAT = {
-    study: { label: 'STUDY', color: 'var(--c-study)' }, work: { label: 'WORK', color: 'var(--c-work)' },
-    personal: { label: 'PERSONAL', color: 'var(--c-personal)' }, allday: { label: 'ALL DAY', color: 'var(--faint)' }
-  };
+  const cats = () => C.categoryList(state);                 // study + user categories
+  const otherCats = () => state.settings.categories || [];
+  function catOf(id) {
+    if (id === 'allday') return { id, label: 'All day', color: '#6b717c' };
+    return cats().find(c => c.id === id) || cats().find(c => c.id === state.settings.fallbackCategory) || { id, label: id, color: '#6b717c' };
+  }
+  const CAT = new Proxy({}, { get: (_, id) => { const c = catOf(id); return { label: c.label.toUpperCase(), color: c.color }; } });
   const num2 = ms => (ms / H).toFixed(1);
   function delta(cur, prev, goodUp) {
     const d = (cur - prev) / H;
@@ -400,7 +403,7 @@
     const cls = goodUp == null ? 'dn' : (d > 0) === goodUp ? 'up' : 'down';
     return `<span class="${cls}">${d > 0 ? '▲ +' : '▼ −'}${Math.abs(d).toFixed(1)}</span>`;
   }
-  function tag(cat) { const c = CAT[cat] || CAT.personal; return `<span class="tag" style="--tc:${c.color}">${c.label}</span>`; }
+  function tag(cat) { const c = CAT[cat]; return `<span class="tag" style="--tc:${esc(c.color)}">${esc(c.label)}</span>`; }
   function agendaRow(e, opts) {
     opts = opts || {};
     const when = e.allDay ? 'ALL DAY' : (opts.showDate ? fmtDate(e.start, { weekday: 'short', day: '2-digit', month: 'short' }).toUpperCase() + ' ' : '') + fmtTime(e.start) + '–' + fmtTime(e.end);
@@ -408,7 +411,7 @@
       const b = { key: e.key, title: e.title, subjectId: e.subjectId, start: e.start, end: e.end, plannedMs: e.end - e.start, completed: e.completed, notes: e.notes };
       return blockItem(b, opts);
     }
-    return `<div class="item arow" data-action="open-event" data-key="${esc(e.key)}"><span class="bar" style="background:${CAT[e.category].color}"></span>
+    return `<div class="item arow" data-action="open-event" data-key="${esc(e.key)}"><span class="bar" style="background:${esc(CAT[e.category].color)}"></span>
       <span class="when">${esc(when)}</span><div class="grow"><div class="title">${esc(e.title)}</div><div class="sub">${tag(e.category)}${e.allDay ? '' : ' ' + fmtDur(e.end - e.start)}</div></div></div>`;
   }
   function weekNo(t) { const d = new Date(t); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() + 3 - (d.getDay() + 6) % 7); const w1 = new Date(d.getFullYear(), 0, 4); return 1 + Math.round(((d - w1) / C.DAY - 3 + (w1.getDay() + 6) % 7) / 7); }
@@ -421,8 +424,9 @@
     const now = T(), wStart = ws(now), wEnd = C.addDays(wStart, 7), pStart = C.addDays(wStart, -7), dStart = C.startOfDay(now), dEnd = C.addDays(dStart, 1);
     const actW = C.actualMs(state, wStart, wEnd), actP = C.actualMs(state, pStart, wStart);
     const planW = C.plannedMs(state, wStart, wEnd), planP = C.plannedMs(state, pStart, wStart);
-    const workW = C.scheduledMs(state, wStart, wEnd, 'work'), workP = C.scheduledMs(state, pStart, wStart, 'work');
-    const persW = C.scheduledMs(state, wStart, wEnd, 'personal'), persP = C.scheduledMs(state, pStart, wStart, 'personal');
+    const workW = C.scheduledMs(state, wStart, wEnd, 'work');
+    const catRows = otherCats().map(c => { const a = C.scheduledMs(state, wStart, wEnd, c.id), b = C.scheduledMs(state, pStart, wStart, c.id);
+      return `<tr><td>${tag(c.id)}</td><td class="r b">${num2(a)}</td><td class="r faint">${num2(b)}</td><td class="r">${delta(a, b)}</td></tr>`; }).join('');
     const target = (state.settings.weeklyTargetHours || 0) * H, rate = +state.settings.hourlyRate || 0;
     const eff = C.efficiency(state, wStart, wEnd, now);
     const wt = C.weekTasks(state, wStart, now);
@@ -443,16 +447,15 @@
       <table><thead><tr><th>CATEGORY</th><th class="r">THIS WK</th><th class="r">LAST WK</th><th class="r">Δ</th></tr></thead><tbody>
       <tr><td>${tag('study')} <span class="faint">ACT</span></td><td class="r b">${num2(actW)}</td><td class="r faint">${num2(actP)}</td><td class="r">${delta(actW, actP, true)}</td></tr>
       <tr><td>${tag('study')} <span class="faint">PLAN</span></td><td class="r">${num2(planW)}</td><td class="r faint">${num2(planP)}</td><td class="r">${delta(planW, planP)}</td></tr>
-      <tr><td>${tag('work')}</td><td class="r b">${num2(workW)}</td><td class="r faint">${num2(workP)}</td><td class="r">${delta(workW, workP)}</td></tr>
-      <tr><td>${tag('personal')}</td><td class="r">${num2(persW)}</td><td class="r faint">${num2(persP)}</td><td class="r">${delta(persW, persP)}</td></tr>
+      ${catRows}
       </tbody></table>
       <div class="ledger-foot"><div class="row between small"><span>STUDY TARGET</span><span>${target ? `${num2(actW)} / ${num2(target)}h · <b>${(actW / target * 100).toFixed(1)}%</b>` : '<a href="#" data-action="set-target">SET TARGET</a>'}</span></div>
       <div class="progress"><span style="width:${target ? Math.min(100, actW / target * 100) : 0}%"></span></div>
-      ${rate ? `<div class="row between small" style="margin-top:8px"><span>EST. GROSS EARNINGS</span><span><b>${eur(workW / H * rate)}</b> <span class="faint">@ ${eur(rate)}/h</span></span></div>` : ''}</div></div>`;
+      ${rate && otherCats().some(c => c.id === 'work') ? `<div class="row between small" style="margin-top:8px"><span>EST. GROSS EARNINGS</span><span><b>${eur(workW / H * rate)}</b> <span class="faint">@ ${eur(rate)}/h</span></span></div>` : ''}</div></div>`;
 
     // KPIs
     h += `<div class="stats">
-      <div class="card"><div class="stat-l">TODAY · STUDY</div><div class="stat-v">${num2(C.actualMs(state, dStart, dEnd))}<small>h</small></div><div class="stat-s">PLAN ${num2(C.plannedMs(state, dStart, dEnd))}h · WORK ${num2(C.scheduledMs(state, dStart, dEnd, 'work'))}h</div></div>
+      <div class="card"><div class="stat-l">TODAY · STUDY</div><div class="stat-v">${num2(C.actualMs(state, dStart, dEnd))}<small>h</small></div><div class="stat-s">PLAN ${num2(C.plannedMs(state, dStart, dEnd))}h${otherCats().filter(c => c.id !== state.settings.fallbackCategory).map(c => { const v = C.scheduledMs(state, dStart, dEnd, c.id); return v ? ' · ' + esc(c.label.toUpperCase()) + ' ' + num2(v) + 'h' : ''; }).join('')}</div></div>
       <div class="card"><div class="stat-l">SESSIONS</div><div class="stat-v">${eff.completed}<small>/${eff.total}</small></div><div class="stat-s">${eff.missed ? `<span class="down">${eff.missed} MISSED</span>` : 'THIS WEEK'}${eff.ratio != null ? ' · ' + Math.round(eff.ratio * 100) + '% OF PLAN' : ''}</div></div>
       <div class="card"><div class="stat-l">TASKS</div><div class="stat-v">${wt.pct}<small>%</small></div><div class="stat-s">${wt.done}/${wt.total} DONE</div></div>
       <div class="card" data-action="goto" data-view="exams" style="cursor:pointer"><div class="stat-l">NEXT EXAM</div>${exam ? `<div class="stat-v">T−${C.daysUntil(exam.date, now)}<small>d</small></div><div class="stat-s ell">${esc(exam.name.toUpperCase())}</div>` : `<div class="stat-v faint">—</div><div class="stat-s">NONE</div>`}</div>
@@ -495,7 +498,7 @@
 
     const blocks = C.studyBlocks(state).filter(b => b.end > from && b.start < to);
     const done = blocks.filter(b => b.completed).length, missed = blocks.filter(b => !b.completed && b.end <= now).length;
-    h += `<div class="card summary"><div><span class="faint">STUDY</span><b>${num2(C.plannedMs(state, from, to))}h</b></div><div><span class="faint">WORK</span><b>${num2(C.scheduledMs(state, from, to, 'work'))}h</b></div><div><span class="faint">PERSONAL</span><b>${num2(C.scheduledMs(state, from, to, 'personal'))}h</b></div><div><span class="faint">DONE/MISSED</span><b>${done}<span class="faint">/</span><span class="${missed ? 'down' : ''}">${missed}</span></b></div></div>`;
+    h += `<div class="card summary"><div><span class="faint">STUDY</span><b>${num2(C.plannedMs(state, from, to))}h</b></div>${otherCats().map(c => `<div><span class="faint" style="color:${esc(c.color)}">${esc(c.label.toUpperCase())}</span><b>${num2(C.scheduledMs(state, from, to, c.id))}h</b></div>`).join('')}<div><span class="faint">DONE/MISSED</span><b>${done}<span class="faint">/</span><span class="${missed ? 'down' : ''}">${missed}</span></b></div></div>`;
 
     const ag = C.agenda(state, from, to);
     if (m === 'day') {
@@ -504,7 +507,7 @@
       for (let i = 0; i < 7; i++) {
         const ds = C.addDays(from, i), de = C.addDays(ds, 1), day = ag.filter(e => e.allDay ? e.start < de && e.end > ds : e.start >= ds && e.start < de);
         const isToday = ds === C.startOfDay(now);
-        h += `<div class="group-h ${isToday ? 'today' : ''}"><span data-action="cal-open-day" data-date="${ds}" style="cursor:pointer">${esc(fmtDate(ds, { weekday: 'short', day: '2-digit', month: 'short' }).toUpperCase())}${isToday ? ' · TODAY' : ''}</span><span>${day.length ? ['study', 'work'].map(c => { const v = C.scheduledMs(state, ds, de, c); return v ? `<span style="color:${CAT[c].color}">${CAT[c].label[0]} ${num2(v)}</span>` : ''; }).join(' ') : ''}</span></div>`;
+        h += `<div class="group-h ${isToday ? 'today' : ''}"><span data-action="cal-open-day" data-date="${ds}" style="cursor:pointer">${esc(fmtDate(ds, { weekday: 'short', day: '2-digit', month: 'short' }).toUpperCase())}${isToday ? ' · TODAY' : ''}</span><span>${day.length ? cats().filter(c => c.id !== state.settings.fallbackCategory).map(c => { const v = C.scheduledMs(state, ds, de, c.id); return v ? `<span style="color:${esc(c.color)}">${esc(c.label.slice(0, 3).toUpperCase())} ${num2(v)}</span>` : ''; }).join(' ') : ''}</span></div>`;
         h += day.length ? `<div class="list">${day.map(e => agendaRow(e)).join('')}</div>` : `<div class="faint small" style="padding:0 4px 4px">—</div>`;
       }
     } else if (m === 'month') {
@@ -515,13 +518,13 @@
       const all = C.agenda(state, gridStart, C.addDays(gridStart, 42)).filter(e => !e.allDay);
       while (cur < to || new Date(cur).getDay() !== new Date(gridStart).getDay()) {
         const ce = C.addDays(cur, 1), de = all.filter(e => e.start >= cur && e.start < ce);
-        const hrs = C.scheduledMs(state, cur, ce, 'study') + C.scheduledMs(state, cur, ce, 'work');
+        const hrs = cats().filter(c => c.id !== state.settings.fallbackCategory).reduce((a, c) => a + C.scheduledMs(state, cur, ce, c.id), 0);
         h += `<div class="day ${cur < from || cur >= to ? 'out' : ''} ${cur === C.startOfDay(now) ? 'today' : ''}" data-action="cal-open-day" data-date="${cur}"><span>${new Date(cur).getDate()}</span>
-          <div class="dots">${de.slice(0, 5).map(e => `<i style="background:${CAT[e.category].color};${e.category === 'study' && !e.completed && e.end < now ? 'opacity:.4' : ''}"></i>`).join('')}</div>${hrs ? `<span class="hrs">${num2(hrs)}</span>` : ''}</div>`;
+          <div class="dots">${de.slice(0, 5).map(e => `<i style="background:${esc(CAT[e.category].color)};${e.category === 'study' && !e.completed && e.end < now ? 'opacity:.4' : ''}"></i>`).join('')}</div>${hrs ? `<span class="hrs">${num2(hrs)}</span>` : ''}</div>`;
         cur = ce;
         if (cur - gridStart > 43 * C.DAY) break;
       }
-      h += `</div><div class="legend" style="margin:8px 4px 2px">${['study', 'work', 'personal'].map(c => `<span><span class="dotc" style="background:${CAT[c].color}"></span>${CAT[c].label}</span>`).join('')}<span class="faint">NUMBER = STUDY+WORK H</span></div></div>`;
+      h += `</div><div class="legend" style="margin:8px 4px 2px">${cats().map(c => `<span><span class="dotc" style="background:${esc(c.color)}"></span>${esc(c.label.toUpperCase())}</span>`).join('')}<span class="faint">NUMBER = HOURS EXCL. ${esc(CAT[state.settings.fallbackCategory].label)}</span></div></div>`;
     } else {
       const up = ag.filter(e => !e.allDay && e.end > now);
       h += up.length ? `<div class="list">${up.map(e => agendaRow(e, { showDate: true })).join('')}</div>` : `<div class="card empty-line">NOTHING SCHEDULED IN THE NEXT 14 DAYS</div>`;
@@ -538,7 +541,7 @@
     let items = wt.items.filter(x => f === 'all' ? true : f === 'open' ? !x.completed : f === 'calendar' ? x.kind === 'calendar' : x.kind === f);
     let h = `<div class="datenav"><button class="icon-btn" data-action="task-week" data-dir="-1">${ICON.left}</button><div class="label">${esc(fmtDate(w, { day: 'numeric', month: 'short' }))} – ${esc(fmtDate(C.addDays(w, 6), { day: 'numeric', month: 'short' }))}</div><button class="btn sm" data-action="task-week" data-dir="0">This week</button><button class="icon-btn" data-action="task-week" data-dir="1">${ICON.right}</button></div>`;
     h += `<div class="card"><div class="row between"><div><div class="card-t">Weekly completion</div><div class="big" style="font-size:28px">${wt.pct}%</div></div><div class="muted small" style="text-align:right">${wt.done} of ${wt.total} done</div></div><div class="progress" style="margin-top:10px"><span style="width:${wt.pct}%"></span></div></div>`;
-    h += `<div class="chips">${[['all', 'ALL'], ['open', 'OPEN'], ['calendar', 'STUDY BLOCKS'], ['assignment', 'ASSIGNMENTS'], ['revision', 'REVISION'], ['work', 'WORK'], ['personal', 'PERSONAL'], ['other', 'OTHER']].map(([k, l]) => `<button class="chip ${f === k ? 'on' : ''}" data-action="task-filter" data-f="${k}">${l}</button>`).join('')}</div>`;
+    h += `<div class="chips">${[['all', 'ALL'], ['open', 'OPEN'], ['calendar', 'STUDY BLOCKS'], ['assignment', 'ASSIGNMENTS'], ['revision', 'REVISION'], ...otherCats().map(c => [c.id, c.label.toUpperCase()]), ['other', 'OTHER']].map(([k, l]) => `<button class="chip ${f === k ? 'on' : ''}" data-action="task-filter" data-f="${esc(k)}">${esc(l)}</button>`).join('')}</div>`;
     if (!items.length) {
       h += `<div class="card">${empty('check', wt.total ? 'Nothing matches this filter' : 'No tasks this week', wt.total ? '' : 'Add a task with + or plan study blocks in Google Calendar.')}</div>`;
     } else {
@@ -668,13 +671,13 @@
     return s + '</svg>';
   }
   function catChart(weeks) {
-    const W = 340, Hh = 170, pl = 26, pb = 22, cats = ['study', 'work', 'personal'], col = { study: '#22d3ee', work: '#ffab00', personal: '#a78bfa' };
-    const max = Math.max(1, ...weeks.map(w => cats.reduce((a, c) => a + w[c], 0))) / H, top = max <= 8 ? 8 : Math.ceil(max / 8) * 8, bw = (W - pl) / weeks.length;
+    const W = 340, Hh = 170, pl = 26, pb = 22, ids = cats().map(c => c.id), col = Object.fromEntries(cats().map(c => [c.id, c.color]));
+    const max = Math.max(1, ...weeks.map(w => ids.reduce((a, c) => a + (w[c] || 0), 0))) / H, top = max <= 8 ? 8 : Math.ceil(max / 8) * 8, bw = (W - pl) / weeks.length;
     let s = `<svg viewBox="0 0 ${W} ${Hh}" role="img" aria-label="Hours by category per week">`;
     for (let i = 0; i <= 4; i++) { const v = top * i / 4, y = Hh - pb - (Hh - pb - 8) * i / 4; s += `<line x1="${pl}" x2="${W}" y1="${y}" y2="${y}" stroke="rgba(255,255,255,.07)"/><text x="${pl - 6}" y="${y + 3}" text-anchor="end">${v}</text>`; }
     weeks.forEach((w, i) => {
       let y = Hh - pb; const x = pl + i * bw + bw * .18, bwi = bw * .64;
-      for (const c of cats) { const hh = (Hh - pb - 8) * (w[c] / H) / top; if (hh > 0) { y -= hh; s += `<rect x="${x}" y="${y}" width="${bwi}" height="${hh}" fill="${col[c]}" opacity="${c === 'personal' ? .75 : .9}"><title>${w.label} ${CAT[c].label}: ${num2(w[c])}h</title></rect>`; } }
+      for (const c of ids) { const hh = (Hh - pb - 8) * ((w[c] || 0) / H) / top; if (hh > 0) { y -= hh; s += `<rect x="${x}" y="${y}" width="${bwi}" height="${hh}" fill="${esc(col[c])}" opacity=".88"><title>${w.label} ${CAT[c].label}: ${num2(w[c])}h</title></rect>`; } }
       s += `<text x="${pl + i * bw + bw / 2}" y="${Hh - 6}" text-anchor="middle">${esc(w.label)}</text>`;
     });
     return s + '</svg>';
@@ -705,11 +708,11 @@
     h += `<div class="card"><div class="card-t" style="margin-bottom:10px">Weekly progression · 8 weeks</div><div class="chart">${lineChart(weeks)}</div>
       <div class="legend"><span><span class="dotc" style="background:#22d3ee"></span>ACTUAL</span><span><span class="dotc" style="border:1.5px dashed #8b919c"></span>PLANNED</span>${state.settings.weeklyTargetHours ? '<span><span class="dotc" style="border:1.5px dashed #ffab00"></span>TARGET</span>' : ''}</div></div>`;
     const cw2 = ws(now), cweeks = [];
-    for (let i = 7; i >= 0; i--) { const s0 = C.addDays(cw2, -7 * i), e0 = C.addDays(s0, 7); cweeks.push({ label: fmtDate(s0, { day: 'numeric', month: 'numeric' }), study: C.actualMs(state, s0, e0), work: C.scheduledMs(state, s0, e0, 'work'), personal: C.scheduledMs(state, s0, e0, 'personal') }); }
-    const cur = cweeks[cweeks.length - 1], rate = +state.settings.hourlyRate || 0;
+    for (let i = 7; i >= 0; i--) { const s0 = C.addDays(cw2, -7 * i), e0 = C.addDays(s0, 7), w = { label: fmtDate(s0, { day: 'numeric', month: 'numeric' }), study: C.actualMs(state, s0, e0) }; for (const c of otherCats()) w[c.id] = C.scheduledMs(state, s0, e0, c.id); cweeks.push(w); }
+    const cur = cweeks[cweeks.length - 1], rate = +state.settings.hourlyRate || 0, alloc = cats().reduce((a, c) => a + (cur[c.id] || 0), 0);
     h += `<div class="card"><div class="card-h"><div class="card-t">HOURS BY CATEGORY · 8 WEEKS</div></div><div class="chart">${catChart(cweeks)}</div>
-      <div class="legend"><span><span class="dotc" style="background:#22d3ee"></span>STUDY (ACTUAL)</span><span><span class="dotc" style="background:#ffab00"></span>WORK</span><span><span class="dotc" style="background:#a78bfa"></span>PERSONAL</span></div>
-      <div class="small muted" style="margin-top:8px">THIS WEEK: STUDY ${num2(cur.study)}h · WORK ${num2(cur.work)}h · PERSONAL ${num2(cur.personal)}h · UNALLOCATED ${num2(168 * H - cur.study - cur.work - cur.personal)}h of 168h${rate ? ' · EST. EARNINGS ' + eur(cur.work / H * rate) : ''}</div></div>`;
+      <div class="legend">${cats().map(c => `<span><span class="dotc" style="background:${esc(c.color)}"></span>${esc(c.label.toUpperCase())}${c.id === 'study' ? ' (ACTUAL)' : ''}</span>`).join('')}</div>
+      <div class="small muted" style="margin-top:8px">THIS WEEK: ${cats().map(c => esc(c.label.toUpperCase()) + ' ' + num2(cur[c.id] || 0) + 'h').join(' · ')} · UNALLOCATED ${num2(Math.max(0, 168 * H - alloc))}h of 168h${rate && cur.work != null ? ' · EST. EARNINGS ' + eur(cur.work / H * rate) : ''}</div></div>`;
     h += `</div></div>`;
     const sess = C.liveSessions(state).slice(0, 30);
     h += `<div class="section-t row between"><span>Session log</span><button class="btn sm ghost" data-action="log-session">${ICON.plus} Log</button></div>`;
@@ -785,8 +788,8 @@
   function catPicker(key) {
     const m = state.eventMeta[key] || {}, cur = m.category || (m.studyOverride === 'study' ? 'study' : '') || 'auto';
     const auto = (() => { const e = state.calEvents[key]; if (!e) return ''; const had = key in state.eventMeta, saved = state.eventMeta[key]; state.eventMeta[key] = Object.assign({}, saved, { category: null, studyOverride: null }); const c = C.eventCategory(state, e); if (had) state.eventMeta[key] = saved; else delete state.eventMeta[key]; return c; })();
-    return `<h3>CATEGORY</h3><div class="seg catseg">${[['auto', 'AUTO' + (auto && auto !== 'ignore' ? ' · ' + (CAT[auto] || {}).label : '')], ['study', 'STUDY'], ['work', 'WORK'], ['personal', 'PERSONAL'], ['ignore', 'HIDE']].map(([k, l]) =>
-      `<button class="${cur === k ? 'on' : ''}" data-action="set-cat" data-key="${esc(key)}" data-cat="${k}">${l}</button>`).join('')}</div>
+    return `<h3>CATEGORY</h3><div class="seg catseg">${[['auto', 'AUTO' + (auto && auto !== 'ignore' ? ' · ' + CAT[auto].label : '')], ...cats().map(c => [c.id, c.label.toUpperCase()]), ['ignore', 'HIDE']].map(([k, l]) =>
+      `<button class="${cur === k ? 'on' : ''}" data-action="set-cat" data-key="${esc(key)}" data-cat="${esc(k)}">${esc(l)}</button>`).join('')}</div>
       <div class="small faint">AUTO uses calendar settings and keywords. HIDE removes the event from Orbit (not from Google).</div>`;
   }
   function openEvent(key) {
@@ -849,7 +852,7 @@
     const t = id ? state.tasks[id] : null;
     openSheet(`<h2>${t ? 'Edit task' : 'New task'}</h2><form data-form="task" data-id="${esc(id || '')}">
       <label class="f"><span>Title</span><input type="text" name="title" required value="${esc(t ? t.title : '')}" placeholder="e.g. Physics problem set 4"></label>
-      <div class="two"><label class="f"><span>Type</span><select name="type">${[['assignment', 'Assignment (study)'], ['revision', 'Revision (study)'], ['work', 'Work'], ['personal', 'Personal'], ['other', 'Other']].map(([k, l]) => `<option value="${k}" ${(t ? t.type : 'assignment') === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+      <div class="two"><label class="f"><span>Type</span><select name="type">${[['assignment', 'Assignment (study)'], ['revision', 'Revision (study)'], ...otherCats().map(c => [c.id, c.label]), ['other', 'Other']].map(([k, l]) => `<option value="${esc(k)}" ${(t ? t.type : 'assignment') === k ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
       <label class="f"><span>Subject</span><select name="subjectId">${subjectOptions(t && t.subjectId)}</select></label></div>
       <label class="f"><span>Deadline</span><input type="datetime-local" name="due" value="${esc(toLocalInput(t ? t.due : 0))}"></label>
       <label class="f"><span>Notes</span><textarea name="notes" placeholder="Optional">${esc(t ? t.notes || '' : '')}</textarea></label>
@@ -936,14 +939,22 @@
         <h3>Calendars to sync</h3>
         ${cals.length ? `<div class="card" style="padding:4px 14px">${cals.map(([id, c]) => `<div style="padding:10px 0;border-bottom:1px solid var(--line)">
           <label class="switch" style="border:0;padding:4px 0"><span class="row"><span class="dotc" style="background:${esc(c.color)}"></span><b>${esc(c.name)}</b></span><input type="checkbox" data-action="cal-sync" data-id="${esc(id)}" ${c.sync ? 'checked' : ''}><span class="knob"></span></label>
-          ${c.sync ? `<label class="f" style="margin:6px 0 4px"><span>EVENTS IN THIS CALENDAR ARE</span><select data-action="cal-category" data-id="${esc(id)}">${[['auto', 'Auto (keywords & subjects)'], ['study', 'Study'], ['work', 'Work'], ['personal', 'Personal']].map(([k, l]) => `<option value="${k}" ${(c.category || (c.allStudy ? 'study' : 'auto')) === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>` : ''}</div>`).join('')}</div>`
+          ${c.sync ? `<label class="f" style="margin:6px 0 4px"><span>EVENTS IN THIS CALENDAR ARE</span><select data-action="cal-category" data-id="${esc(id)}">${[['auto', 'Auto (keywords & subjects)'], ...cats().map(x => [x.id, x.label])].map(([k, l]) => `<option value="${esc(k)}" ${(c.category || (c.allStudy ? 'study' : 'auto')) === k ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>` : ''}</div>`).join('')}</div>`
           : `<div class="small muted">Connect Google to choose calendars.</div>`}
 
         <h3>Categories</h3>
         <form data-form="settings">
-        <label class="f"><span>STUDY keywords (comma separated)</span><input type="text" name="keywords" value="${esc((s.keywords || []).join(', '))}"></label>
-        <label class="f"><span>WORK keywords (comma separated)</span><input type="text" name="workKeywords" value="${esc((s.workKeywords || []).join(', '))}"></label>
-        <div class="small faint" style="margin:-6px 0 12px 2px">Order: your manual choice on the event → the calendar's category → study keyword → work keyword → subject name/alias → otherwise PERSONAL. All-day events are listed but not counted as hours.</div>
+        ${(() => { const kwv = a => esc((a || []).join(', '));
+          const row = (c, i) => `<div class="catrow" style="border-left:3px solid ${esc(c.color)}">
+            <div class="row"><input type="color" name="cat_color_${i}" value="${esc(c.color)}" aria-label="Colour"><input type="text" name="cat_label_${i}" value="${esc(c.label)}" aria-label="Name" class="grow">
+            <button type="button" class="icon-btn" data-action="del-cat" data-i="${i}" aria-label="Delete category">✕</button></div>
+            <input type="text" name="cat_kw_${i}" value="${kwv(c.keywords)}" placeholder="keywords, comma separated" aria-label="Keywords" style="margin-top:6px"></div>`;
+          return `<div class="catrow" style="border-left:3px solid ${C.STUDY_COLOR}"><div class="row"><b style="padding:10px 2px">STUDY</b><span class="small faint">built in · checkboxes & tracked time</span></div>
+            <input type="text" name="keywords" value="${kwv(s.keywords)}" placeholder="keywords, comma separated" aria-label="Study keywords"></div>
+            ${(s.categories || []).map(row).join('')}
+            <div class="btns" style="margin-top:6px"><button type="button" class="btn sm" data-action="add-cat">${ICON.plus} ADD CATEGORY</button></div>
+            <label class="f" style="margin-top:12px"><span>Events that match nothing go to</span><select name="fallbackCategory">${C.categoryList(state).map(c => `<option value="${esc(c.id)}" ${s.fallbackCategory === c.id ? 'selected' : ''}>${esc(c.label)}</option>`).join('')}</select></label>
+            <div class="small faint" style="margin:-6px 0 12px 2px">Order: your choice on the event → the calendar's category → keywords (the longest matching keyword wins, whole words only) → subject name/alias → the category above. All-day events are listed but not counted as hours. Save after editing.</div>`; })()}
         <label class="switch"><span><b>Auto-create subjects</b><div class="small muted">From study event titles, e.g. "Study: Chemistry" → Chemistry</div></span><input type="checkbox" name="autoCreateSubjects" ${s.autoCreateSubjects ? 'checked' : ''}><span class="knob"></span></label>
         <h3>Goals</h3>
         <div class="two"><label class="f"><span>Weekly target (hours)</span><input type="number" name="weeklyTargetHours" min="0" max="120" step="0.5" value="${s.weeklyTargetHours || ''}" placeholder="e.g. 20"></label>
@@ -1007,7 +1018,7 @@
 
       case 'open-block': openBlock(d.key); break;
       case 'open-event': openEvent(d.key); break;
-      case 'set-cat': commit(() => setMeta(d.key, { category: d.cat === 'auto' ? null : d.cat, studyOverride: null })); toast(d.cat === 'auto' ? 'Category: automatic' : 'Category: ' + (d.cat === 'ignore' ? 'hidden' : d.cat)); break;
+      case 'set-cat': commit(() => setMeta(d.key, { category: d.cat === 'auto' ? null : d.cat, studyOverride: null })); toast(d.cat === 'auto' ? 'Category: automatic' : 'Category: ' + (d.cat === 'ignore' ? 'hidden' : catOf(d.cat).label)); break;
       case 'toggle-block': completeBlockFlow(d.key); break;
       case 'complete-log-planned': {
         const b = C.studyBlocks(state, { includeRemoved: true }).find(x => x.key === d.key);
@@ -1063,6 +1074,21 @@
       case 'timer-stop': stopTimer(true); break;
       case 'timer-discard': if (confirm('Discard this timer?')) stopTimer(false); break;
 
+      case 'add-cat': {
+        const name = prompt('Name of the new category (e.g. Driving, Gym):'); if (!name || !name.trim()) break;
+        const base = name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'cat';
+        let id = base, n = 2; while (C.categoryList(state).some(c => c.id === id) || id === 'ignore' || id === 'allday' || id === 'auto') id = base + '-' + n++;
+        const palette = ['#34d399', '#f97316', '#e879f9', '#facc15', '#38bdf8', '#fb7185'];
+        commit(() => setSettings({ categories: (state.settings.categories || []).concat({ id, label: name.trim(), color: palette[(state.settings.categories || []).length % palette.length], keywords: [name.trim().toLowerCase()] }) }));
+        toast('Category added — set its keywords and save'); break;
+      }
+      case 'del-cat': {
+        const c = (state.settings.categories || [])[+d.i]; if (!c) break;
+        if ((state.settings.categories || []).length <= 1) { toast('Keep at least one category'); break; }
+        if (!confirm(`Delete category "${c.label}"? Events in it move to automatic sorting; nothing is deleted from Google.`)) break;
+        commit(() => { const rest = state.settings.categories.filter((_, i) => i !== +d.i); setSettings({ categories: rest, fallbackCategory: state.settings.fallbackCategory === c.id ? rest[0].id : state.settings.fallbackCategory }); });
+        break;
+      }
       case 'export-json': download('studydash-backup-' + toDateInput(T()) + '.json', JSON.stringify(state, null, 2)); break;
       case 'export-csv': download('studydash-sessions-' + toDateInput(T()) + '.csv', C.sessionsCsv(state), 'text/csv'); break;
       case 'reset-local':
@@ -1147,7 +1173,8 @@
         const wasWrite = state.settings.writeBack;
         const kw = v.keywords.split(',').map(x => x.trim()).filter(Boolean);
         commit(() => setSettings({
-          keywords: kw, workKeywords: (v.workKeywords || '').split(',').map(x => x.trim()).filter(Boolean),
+          keywords: kw, categories: (state.settings.categories || []).map((c, i) => ({ ...c, label: (v['cat_label_' + i] || c.label).trim() || c.label, color: v['cat_color_' + i] || c.color, keywords: String(v['cat_kw_' + i] ?? '').split(',').map(x => x.trim()).filter(Boolean) })),
+          fallbackCategory: v.fallbackCategory || state.settings.fallbackCategory,
           hourlyRate: Math.max(0, parseFloat(String(v.hourlyRate || '').replace(',', '.')) || 0), autoCreateSubjects: !!v.autoCreateSubjects, weeklyTargetHours: Math.max(0, +v.weeklyTargetHours || 0),
           weekStartsOn: +v.weekStartsOn, writeBack: !!v.writeBack, authMode: v.authMode
         }));

@@ -192,7 +192,7 @@ test('all-day events are not auto-detected', () => {
   assert.strictEqual(C.studyBlocks(s).length, 0);
 });
 
-test('categories: study / work / personal / all-day / overrides / calendar-wide', () => {
+test('categories: study / school / work / life / private / all-day / overrides / longest keyword', () => {
   const s = base();
   s.subjects.m = { id: 'm', name: 'Mathematics', aliases: '', color: '#fff', updatedAt: 1 };
   C.reconcileCalendar(s, CAL, [
@@ -201,21 +201,31 @@ test('categories: study / work / personal / all-day / overrides / calendar-wide'
     gev('c', 'Driving lesson', '2026-12-07T19:00:00', '2026-12-07T20:00:00'),
     gev('d', 'Mathematics', '2026-12-08T10:00:00', '2026-12-08T11:00:00'),
     { id: 'e', summary: 'Birthday', start: { date: '2026-12-09' }, end: { date: '2026-12-10' } },
+    gev('f', 'School', '2026-12-08T08:30:00', '2026-12-08T15:00:00'),
+    gev('g', 'Sleep', '2026-12-08T23:00:00', '2026-12-09T07:00:00'),
+    gev('h', 'Self-study German', '2026-12-09T19:00:00', '2026-12-09T20:00:00'),
+    gev('i', 'Dentist', '2026-12-10T09:00:00', '2026-12-10T10:00:00'),
   ], W0, W1, 1);
   const cat = k => C.eventCategory(s, s.calEvents['primary|' + k]);
-  assert.deepStrictEqual(['a', 'b', 'c', 'd', 'e'].map(cat), ['study', 'work', 'personal', 'study', 'allday']);
+  assert.deepStrictEqual(['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i'].map(cat),
+    ['study', 'work', 'life', 'study', 'allday', 'school', 'life', 'private', 'life']);
   const ws = Date.parse('2026-12-07T00:00:00'), we = Date.parse('2026-12-14T00:00:00');
   assert.strictEqual(C.scheduledMs(s, ws, we, 'work'), 5 * 3600000);
-  assert.strictEqual(C.scheduledMs(s, ws, we, 'personal'), 1 * 3600000);
-  assert.strictEqual(C.scheduledMs(s, ws, we, 'study'), 3 * 3600000);
+  assert.strictEqual(C.scheduledMs(s, ws, we, 'school'), 6.5 * 3600000);
   s.eventMeta['primary|c'] = { category: 'work', updatedAt: 2 };
   assert.strictEqual(cat('c'), 'work');
+  s.eventMeta['primary|c'] = { category: 'personal', updatedAt: 2 };   // legacy id -> fallback
+  assert.strictEqual(cat('c'), 'life');
   s.eventMeta['primary|a'] = { category: 'ignore', updatedAt: 2 };
   assert.strictEqual(C.agenda(s, ws, we).some(e => e.key === 'primary|a'), false);
   s.settings.calendars[CAL].category = 'work';
   assert.strictEqual(cat('d'), 'work');
-  // legacy fields still honoured
-  const t = base(); t.settings.calendars[CAL].allStudy = true;
-  C.reconcileCalendar(t, CAL, [gev('x', 'Gym', '2026-12-07T10:00:00', '2026-12-07T11:00:00')], W0, W1, 1);
-  assert.strictEqual(C.eventCategory(t, t.calEvents['primary|x']), 'study');
+  // custom category
+  s.settings.calendars[CAL].category = 'auto';
+  s.settings.categories = s.settings.categories.concat({ id: 'driving', label: 'Driving', color: '#fff', keywords: ['driving lesson'] });
+  delete s.eventMeta['primary|c'];
+  assert.strictEqual(cat('c'), 'driving');
+  // migration keeps old work keywords
+  const n = C.normalize({ settings: { workKeywords: ['trefcenter'] } });
+  assert.deepStrictEqual(n.settings.categories.find(c => c.id === 'work').keywords, ['trefcenter']);
 });
