@@ -1,4 +1,4 @@
-/* StudyDash — UI, Google auth, Calendar import and Drive sync. */
+/* Orbit (formerly StudyDash) — UI, Google auth, Calendar import and Drive sync. */
 (function () {
   'use strict';
   const C = window.Core;
@@ -746,7 +746,7 @@
       return `<h2>${esc(b.title)}</h2>
         <div class="muted small" style="margin-top:-10px;margin-bottom:14px">${esc(fmtDate(b.start, { weekday: 'long', day: 'numeric', month: 'long' }))} · ${fmtTime(b.start)}–${fmtTime(b.end)} · ${fmtDur(b.plannedMs)} planned · ${esc(cal.name || '')}</div>
         ${b.removed ? '<div class="banner warn" style="margin-bottom:12px">This event was deleted or cancelled in Google Calendar. It is kept here because you completed it.</div>' : ''}
-        <label class="switch" style="border-top:1px solid var(--line)"><span><b>Completed</b><div class="small muted">Stored in StudyDash, not in your calendar</div></span><input type="checkbox" data-action="block-complete-switch" data-key="${esc(key)}" ${b.completed ? 'checked' : ''}><span class="knob"></span></label>
+        <label class="switch" style="border-top:1px solid var(--line)"><span><b>Completed</b><div class="small muted">Stored in Orbit, not in your calendar</div></span><input type="checkbox" data-action="block-complete-switch" data-key="${esc(key)}" ${b.completed ? 'checked' : ''}><span class="knob"></span></label>
         <form data-form="block" data-key="${esc(key)}">
         <label class="f" style="margin-top:12px"><span>Subject</span><select name="subjectId">${subjectOptions(b.subjectId)}</select></label>
         <label class="f"><span>Notes</span><textarea name="notes" placeholder="Optional notes">${esc(b.notes)}</textarea></label>
@@ -890,13 +890,13 @@
         <div class="small faint" style="margin-top:8px">Import merges with existing data (newest version of each item wins). When connected, your data is also continuously saved to a hidden app folder in your Google Drive.</div>
         <h3>Danger zone</h3>
         <button class="btn sm danger" data-action="reset-local">Erase data on this device</button>
-        <div class="small faint" style="margin:14px 0 4px">StudyDash · data stays on your devices and in your own Google Drive.</div>`;
+        <div class="small faint" style="margin:14px 0 4px">Orbit · data stays on your devices and in your own Google Drive.</div>`;
     });
   }
 
   function openSetupHelp() {
     openSheet(`<h2>Connect Google Calendar</h2><div class="small" style="line-height:1.6">
-      <p>StudyDash needs a free Google OAuth <b>Client ID</b> (public, not a secret). One-time setup, ~10 minutes:</p>
+      <p>Orbit needs a free Google OAuth <b>Client ID</b> (public, not a secret). One-time setup, ~10 minutes:</p>
       <ol style="padding-left:18px"><li>Go to <a href="https://console.cloud.google.com/" target="_blank" rel="noopener">console.cloud.google.com</a> → create a project.</li>
       <li>APIs & Services → Library → enable <b>Google Calendar API</b> and <b>Google Drive API</b>.</li>
       <li>OAuth consent screen → External → add yourself as a test user.</li>
@@ -993,7 +993,7 @@
       case 'export-json': download('studydash-backup-' + toDateInput(T()) + '.json', JSON.stringify(state, null, 2)); break;
       case 'export-csv': download('studydash-sessions-' + toDateInput(T()) + '.csv', C.sessionsCsv(state), 'text/csv'); break;
       case 'reset-local':
-        if (confirm('Erase all StudyDash data on THIS device? (Data in your Google Drive copy is not deleted; reconnecting will restore it.)')) {
+        if (confirm('Erase all Orbit data on THIS device? (Data in your Google Drive copy is not deleted; reconnecting will restore it.)')) {
           [STORE_KEY, DIRTY_KEY, SYNCMETA_KEY, TOKEN_KEY, 'studydash:connected'].forEach(k => localStorage.removeItem(k));
           location.reload();
         }
@@ -1109,7 +1109,7 @@
     r.onload = () => {
       try {
         const data = JSON.parse(r.result);
-        if (!data || typeof data !== 'object' || !data.settings) throw new Error('Not a StudyDash backup');
+        if (!data || typeof data !== 'object' || !data.settings) throw new Error('Not an Orbit/StudyDash backup');
         commit(() => { state = C.mergeState(state, data); });
         save(); render();
         toast('Backup imported & merged');

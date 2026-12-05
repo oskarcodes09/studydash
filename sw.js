@@ -1,7 +1,7 @@
-/* StudyDash service worker: offline app shell. Google APIs are never cached. Bump VERSION on each deploy. */
-const VERSION = 'studydash-v3';
-const SHELL = ['./', 'index.html', 'styles.css', 'app.js', 'core.js', 'config.js', 'manifest.webmanifest',
-  'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
+/* Orbit service worker: offline app shell. Google APIs are never cached. Bump VERSION on each deploy. */
+const VERSION = 'studydash-v4';
+const SHELL = ['./', 'index.html', 'styles.css?v=4', 'app.js?v=4', 'core.js', 'config.js', 'manifest.webmanifest',
+  'icons/orbit-192.png', 'icons/orbit-512.png', 'icons/orbit-apple-touch.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
