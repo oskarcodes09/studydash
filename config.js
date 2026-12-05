@@ -5,4 +5,4 @@
  * See README.md → "Google Cloud setup" for how to create it.
  */
 window.STUDYDASH_CONFIG = {
-  googleClientId: '808563317662-bhjhh5ioncqomijis71dd5r67tc8kjim.apps.googleusercontent.com'
+  googleClientId: '808563317662-3vbik9521t9ob41g32htrrboflrn27b0.apps.googleusercontent.com'
