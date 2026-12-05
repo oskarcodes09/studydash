@@ -1,0 +1,1838 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Physique Log</title>
+<meta name="theme-color" content="#f6f7f9" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#121315" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Physique Log">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<style>
+:root{
+  color-scheme: light;
+  --bg:#f6f7f9; --surface:#ffffff; --surface-2:#f1f3f6; --border:#e3e6eb; --border-strong:#cfd4dc;
+  --text:#191919; --text-2:#5f6670; --text-3:#8a919b;
+  --accent:#257de0; --accent-soft:#e7f0fc;
+  --s1:#257de0; --s2:#f47230; --grid:#eceef2;
+  --good:#0a8a2a; --bad:#c9372c; --warn:#b26a00; --warn-soft:#fff4e0;
+  --radius:10px;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    color-scheme: dark;
+    --bg:#121315; --surface:#1b1c1f; --surface-2:#232529; --border:#2e3035; --border-strong:#3c3f45;
+    --text:#efefef; --text-2:#a3a8b0; --text-3:#7c828b;
+    --accent:#338ced; --accent-soft:#1c2a3d;
+    --s1:#338ced; --s2:#e76624; --grid:#2a2c31;
+    --good:#2fbf55; --bad:#ef6a5f; --warn:#e0a03a; --warn-soft:#3a2d17;
+  }
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;background:var(--bg);color:var(--text);display:flex}
+button,input,select,textarea{font:inherit;color:inherit}
+nav#side{width:216px;flex:none;background:var(--surface);border-right:1px solid var(--border);display:flex;flex-direction:column;padding:16px 10px;position:sticky;top:0;height:100vh}
+.brand{font-weight:700;font-size:16px;padding:4px 10px 16px;letter-spacing:-.2px}
+.brand small{display:block;font-weight:400;color:var(--text-3);font-size:12px}
+nav#side a{display:flex;gap:10px;align-items:center;padding:8px 10px;border-radius:8px;color:var(--text-2);text-decoration:none;font-weight:500}
+nav#side a:hover{background:var(--surface-2);color:var(--text)}
+nav#side a.on{background:var(--accent-soft);color:var(--accent)}
+nav#side a span.n{width:18px;text-align:right;color:var(--text-3);font-size:12px;font-variant-numeric:tabular-nums}
+nav#side .foot{margin-top:auto;font-size:12px;color:var(--text-3);padding:10px}
+main{flex:1;min-width:0;padding:24px 28px 80px;max-width:1360px}
+h1{font-size:22px;margin:0 0 4px;letter-spacing:-.3px}
+h2{font-size:15px;margin:0 0 10px}
+h3{font-size:13px;margin:0 0 8px;color:var(--text-2);text-transform:uppercase;letter-spacing:.4px}
+.sub{color:var(--text-2);margin:0 0 18px}
+.muted{color:var(--text-3)} .small{font-size:12px}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.spread{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:16px}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:16px;margin-bottom:16px;min-width:0}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(440px,1fr));gap:16px}
+.grid3{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px}
+.grid2>.card,.grid3>.card{margin-bottom:0}
+.kpis{display:grid;grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:10px;margin-bottom:16px}
+.kpi{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:12px 14px}
+.kpi .l{color:var(--text-2);font-size:12px}
+.kpi .v{font-size:22px;font-weight:650;font-variant-numeric:tabular-nums;letter-spacing:-.3px;margin-top:2px}
+.kpi .v small{font-size:13px;font-weight:500;color:var(--text-2);margin-left:3px}
+.kpi .s{font-size:12px;color:var(--text-3);margin-top:2px}
+.up{color:var(--text)} .down{color:var(--text)}
+.btn{border:1px solid var(--border-strong);background:var(--surface);border-radius:8px;padding:6px 12px;cursor:pointer;white-space:nowrap}
+.btn:hover{background:var(--surface-2)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn.primary:hover{filter:brightness(1.07)}
+.btn.danger{color:var(--bad)}
+.btn.sm{padding:3px 8px;font-size:12px}
+.btn.icon{padding:4px 8px;line-height:1}
+.btn:disabled{opacity:.5;cursor:default}
+.seg{display:inline-flex;border:1px solid var(--border-strong);border-radius:8px;overflow:hidden}
+.seg button{border:0;background:var(--surface);padding:6px 12px;cursor:pointer;border-right:1px solid var(--border)}
+.seg button:last-child{border-right:0}
+.seg button.on{background:var(--accent);color:#fff}
+input[type=text],input[type=number],input[type=date],input:not([type]),select,textarea{background:var(--surface);border:1px solid var(--border-strong);border-radius:7px;padding:6px 8px;min-width:0}
+input:focus,select:focus,textarea:focus{outline:2px solid var(--accent);outline-offset:-1px;border-color:var(--accent)}
+input[type=number]{font-variant-numeric:tabular-nums}
+input:disabled{background:var(--surface-2);color:var(--text-2)}
+label.f{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--text-2)}
+label.f input,label.f select{font-size:14px;color:var(--text)}
+.unit{color:var(--text-3)}
+.form-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px}
+.fs{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.fs .wide{grid-column:1/-1}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--border);white-space:nowrap}
+th{font-size:12px;color:var(--text-2);font-weight:600;position:sticky;top:0;background:var(--surface)}
+td.num,th.num{text-align:right}
+tbody tr:hover{background:var(--surface-2)}
+tr.click{cursor:pointer}
+.tbl{overflow:auto;max-height:560px;border:1px solid var(--border);border-radius:8px}
+.tbl table th{border-bottom:1px solid var(--border-strong)}
+td input{width:76px;padding:3px 6px}
+td input.wide{width:220px}
+.pill{display:inline-block;padding:1px 8px;border-radius:99px;background:var(--surface-2);color:var(--text-2);font-size:12px}
+.pill.demo{background:var(--warn-soft);color:var(--warn)}
+.banner{border-radius:var(--radius);padding:10px 14px;margin-bottom:12px;display:flex;gap:12px;align-items:center;flex-wrap:wrap;background:var(--warn-soft);color:var(--text);border:1px solid var(--border)}
+.banner b{color:var(--warn)}
+.datenav{display:flex;align-items:center;gap:6px}
+.datenav input{font-weight:600}
+.chart .legend{display:flex;gap:14px;font-size:12px;color:var(--text-2);margin:-2px 0 6px}
+.chart .legend i{display:inline-block;width:14px;height:0;border-top:2px solid;vertical-align:middle;margin-right:5px}
+.chart .legend i.dash{border-top-style:dashed}
+.cwrap{position:relative}
+.cwrap canvas{position:absolute;inset:0;width:100%;height:100%}
+.tip{position:absolute;pointer-events:none;background:var(--surface);border:1px solid var(--border-strong);border-radius:8px;padding:6px 9px;font-size:12px;box-shadow:0 4px 14px rgba(0,0,0,.12);display:none;z-index:5;min-width:120px}
+.tip .d{color:var(--text-2);margin-bottom:3px}
+.tip .r{display:flex;align-items:center;gap:6px}
+.tip .r b{font-variant-numeric:tabular-nums}
+.tip .r i{width:12px;border-top:2px solid;display:inline-block}
+.tip .r span{color:var(--text-2)}
+.charthead{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px}
+.charthead h2{margin:0}
+.meal{border:1px solid var(--border);border-radius:var(--radius);background:var(--surface);margin-bottom:12px}
+.meal>header{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:10px 14px;border-bottom:1px solid var(--border);flex-wrap:wrap}
+.meal>header b{font-size:15px}
+.meal .body{padding:8px 14px 12px;overflow-x:auto}
+.meal table td,.meal table th{padding:4px 6px}
+.addrow{display:flex;gap:8px;align-items:center;margin-top:8px;flex-wrap:wrap}
+.addrow input.food{width:240px}
+.newfood{display:flex;gap:6px;align-items:flex-end;flex-wrap:wrap;margin-top:8px;padding:10px;background:var(--surface-2);border-radius:8px}
+.newfood label.f input{width:80px}
+.totals{display:flex;gap:18px;flex-wrap:wrap;font-variant-numeric:tabular-nums}
+.totals div{display:flex;flex-direction:column}
+.totals span{font-size:12px;color:var(--text-2)}
+.totals b{font-size:18px}
+.ex{border:1px solid var(--border);border-radius:var(--radius);background:var(--surface);margin-bottom:12px}
+.ex>header{display:flex;justify-content:space-between;gap:10px;padding:10px 14px;border-bottom:1px solid var(--border);flex-wrap:wrap;align-items:center}
+.ex .body{padding:8px 14px 12px;overflow-x:auto}
+.ex .prev{font-size:12px;color:var(--text-2)}
+.drop{border:1.5px dashed var(--border-strong);border-radius:var(--radius);padding:18px 10px;text-align:center;cursor:pointer;color:var(--text-2);background:var(--surface);transition:.1s}
+.drop:hover,.drop.over{border-color:var(--accent);background:var(--accent-soft);color:var(--accent)}
+.drop b{display:block;color:var(--text);font-size:15px;margin-bottom:2px}
+.drops{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.gal-group{margin-bottom:18px}
+.gal-group h4{margin:0 0 8px;font-size:13px;display:flex;gap:8px;align-items:center}
+.thumbs{display:flex;gap:10px;flex-wrap:wrap}
+.thumb{width:150px;cursor:pointer;border-radius:8px;overflow:hidden;border:1px solid var(--border);background:var(--surface-2);position:relative}
+.thumb img{width:150px;height:200px;object-fit:cover;display:block}
+.thumb .cap{font-size:12px;padding:4px 7px;display:flex;justify-content:space-between;background:var(--surface)}
+.thumb .noimg{height:200px;display:flex;align-items:center;justify-content:center;color:var(--text-3);font-size:12px;text-align:center;padding:8px}
+.stage{position:relative;overflow:hidden;background:#0c0d0f;border-radius:var(--radius);touch-action:none;user-select:none;cursor:grab}
+.stage:active{cursor:grabbing}
+.stage img{position:absolute;max-width:none;max-height:none;user-select:none;-webkit-user-drag:none;pointer-events:none}
+.stage .lbl{position:absolute;top:8px;left:8px;background:rgba(0,0,0,.6);color:#fff;font-size:12px;padding:3px 8px;border-radius:6px;z-index:3;pointer-events:none}
+.stage .lbl.r{left:auto;right:8px}
+.stage .zoomlvl{position:absolute;bottom:8px;right:8px;background:rgba(0,0,0,.6);color:#fff;font-size:12px;padding:2px 7px;border-radius:6px;z-index:3;pointer-events:none}
+.stage .layer{position:absolute;inset:0}
+.handle{position:absolute;top:0;bottom:0;width:30px;margin-left:-15px;z-index:4;cursor:ew-resize;display:flex;justify-content:center}
+.handle:before{content:"";width:2px;background:#fff;box-shadow:0 0 4px rgba(0,0,0,.6)}
+.handle:after{content:"⟷";position:absolute;top:50%;transform:translateY(-50%);background:#fff;color:#111;border-radius:99px;width:30px;height:30px;display:flex;align-items:center;justify-content:center;font-size:15px;box-shadow:0 1px 6px rgba(0,0,0,.4)}
+.cmpgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+:fullscreen{background:#000}
+:fullscreen .stage, :fullscreen.stage{height:100% !important;border-radius:0}
+#cmpWrap:fullscreen{padding:8px;display:flex;flex-direction:column}
+#cmpWrap:fullscreen .cmpgrid,#cmpWrap:fullscreen>.stage{flex:1}
+#lightbox{position:fixed;inset:0;background:rgba(5,6,8,.94);z-index:50;display:none;flex-direction:column}
+#lightbox.on{display:flex}
+#lightbox .bar{display:flex;gap:8px;align-items:center;padding:10px 14px;color:#eee;flex-wrap:wrap}
+#lightbox .bar .btn{background:#26282c;border-color:#3a3d42;color:#eee}
+#lightbox .bar input,#lightbox .bar select{background:#26282c;border-color:#3a3d42;color:#eee}
+#lightbox .stage{flex:1;border-radius:0;background:transparent}
+#toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--text);color:var(--surface);padding:8px 16px;border-radius:8px;z-index:100;opacity:0;transition:opacity .2s;pointer-events:none}
+#toast.on{opacity:1}
+.status{font-size:12px;color:var(--text-3)}
+.status.saved{color:var(--good)}
+.tabs2{display:flex;gap:4px;border-bottom:1px solid var(--border);margin-bottom:12px;flex-wrap:wrap}
+.tabs2 button{border:0;background:none;padding:8px 12px;cursor:pointer;color:var(--text-2);border-bottom:2px solid transparent;margin-bottom:-1px}
+.tabs2 button.on{color:var(--accent);border-bottom-color:var(--accent);font-weight:600}
+.empty{color:var(--text-3);text-align:center;padding:30px 10px}
+.welcome{max-width:640px}
+.note{font-size:12px;color:var(--text-2);background:var(--surface-2);border-radius:8px;padding:8px 10px;margin-top:8px}
+.ttable td.lab{color:var(--text-2)}
+.timeline td{vertical-align:top}
+.timeline img{width:90px;height:120px;object-fit:cover;border-radius:6px;cursor:pointer;display:block}
+details summary{cursor:pointer;font-weight:600;margin-bottom:8px}
+#cloudChip{display:block;margin:6px 10px 0;font-size:12px;color:var(--text-3);text-decoration:none;white-space:nowrap}
+#cloudChip[data-state=warn]{color:var(--warn)} #cloudChip[data-state=busy]{color:var(--accent)} #cloudChip[data-state=ok]{color:var(--good)}
+body{padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right)}
+@media (max-width:900px){
+  body{flex-direction:column}
+  nav#side{width:auto;height:auto;position:sticky;top:0;z-index:20;flex-direction:row;overflow-x:auto;padding:calc(env(safe-area-inset-top) + 8px) 8px 8px;-webkit-overflow-scrolling:touch;scrollbar-width:none;border-right:0;border-bottom:1px solid var(--border)}
+  nav#side::-webkit-scrollbar{display:none}
+  nav#side a{flex:none;padding:9px 12px}
+  nav#side a span.n{display:none}
+  nav#side .brand,nav#side .foot{display:none}
+  #cloudChip{order:-1;margin:0;padding:9px 10px;flex:none}
+  main{padding:14px 12px calc(env(safe-area-inset-bottom) + 60px)}
+  .grid2,.grid3,.form-grid{grid-template-columns:1fr}
+  .drops{grid-template-columns:1fr 1fr}
+  .fs{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+  .fs input,.fs select,.fs textarea,.fs label.f{width:100%;min-width:0}
+  input[type=text],input[type=number],input[type=date],input:not([type]),select,textarea,label.f input,label.f select{font-size:16px}
+  .btn{padding:8px 13px} .btn.sm{padding:6px 10px} .btn.icon{padding:8px 11px}
+  .thumb,.thumb img{width:calc(50vw - 24px)} .thumb img,.thumb .noimg{height:calc((50vw - 24px) * 1.33)}
+  #lightbox .bar{padding-top:calc(env(safe-area-inset-top) + 10px)}
+  #toast{bottom:calc(env(safe-area-inset-bottom) + 20px)}
+}
+</style>
+</head>
+<body>
+<nav id="side">
+  <div class="brand">Physique Log<small>Personal training database</small></div>
+  <a href="#dashboard" data-v="dashboard"><span class="n">1</span>Dashboard</a>
+  <a href="#daily" data-v="daily"><span class="n">2</span>Daily Tracking</a>
+  <a href="#nutrition" data-v="nutrition"><span class="n">3</span>Nutrition &amp; Meals</a>
+  <a href="#training" data-v="training"><span class="n">4</span>Training Log</a>
+  <a href="#progression" data-v="progression"><span class="n">5</span>Exercise Progression</a>
+  <a href="#photos" data-v="photos"><span class="n">6</span>Progress Photos</a>
+  <a href="#weekly" data-v="weekly"><span class="n">7</span>Weekly Reports</a>
+  <a href="#monthly" data-v="monthly"><span class="n">8</span>Monthly Analysis</a>
+  <a href="#database" data-v="database"><span class="n">9</span>Historical Database</a>
+  <a id="cloudChip" href="#database" style="display:none"></a>
+  <div class="foot" id="footStatus"></div>
+</nav>
+<main>
+  <div id="banners"></div>
+  <section id="view"></section>
+</main>
+<div id="lightbox"></div>
+<div id="toast"></div>
+<datalist id="foodlist"></datalist>
+<datalist id="exlist"></datalist>
+<datalist id="cardiolist"><option>Incline walk</option><option>Walk</option><option>Run</option><option>Cycling</option><option>Stairmaster</option><option>Rowing</option><option>Elliptical</option><option>Swimming</option></datalist>
+
+<script src="config.js"></script>
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+<script>
+'use strict';
+/* =====================================================================
+   Physique Log — single-file local app. Data lives in this browser's
+   IndexedDB (original photo files stored unmodified as Blobs), with
+   optional mirroring to a folder on disk, ZIP/JSON backups and
+   Excel/CSV export.
+   ===================================================================== */
+
+/* ---------------- utilities ---------------- */
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+function el(tag, attrs, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v == null || v === false) continue;
+    if (k === 'class') e.className = v;
+    else if (k === 'style') e.style.cssText = v;
+    else if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+    else if (k === 'dataset') Object.assign(e.dataset, v);
+    else if (typeof v !== 'string' && k in e) e[k] = v;
+    else e.setAttribute(k, v === true ? '' : v);
+  }
+  for (const c of kids.flat(Infinity)) {
+    if (c == null || c === false) continue;
+    e.append(c.nodeType ? c : document.createTextNode(String(c)));
+  }
+  return e;
+}
+const pad = n => String(n).padStart(2, '0');
+const dn = s => { const [y, m, d] = s.split('-').map(Number); return Date.UTC(y, m - 1, d) / 864e5; };
+const fromDn = n => { const t = new Date(n * 864e5); return `${t.getUTCFullYear()}-${pad(t.getUTCMonth() + 1)}-${pad(t.getUTCDate())}`; };
+const today = () => { const t = new Date(); return `${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())}`; };
+const addDays = (s, n) => fromDn(dn(s) + n);
+function isoWeek(s) {
+  const n = dn(s), wd = ((n + 3) % 7 + 7) % 7, mon = n - wd, thu = mon + 3;
+  const y = new Date(thu * 864e5).getUTCFullYear();
+  const w = Math.floor((thu - Date.UTC(y, 0, 1) / 864e5) / 7) + 1;
+  return { key: `${y}-W${pad(w)}`, start: fromDn(mon), end: fromDn(mon + 6), year: y, week: w };
+}
+const monthKey = s => s.slice(0, 7);
+const prevMonthKey = k => { let [y, m] = k.split('-').map(Number); m--; if (!m) { m = 12; y--; } return `${y}-${pad(m)}`; };
+const fmtDate = (s, o = { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }) =>
+  s ? new Date(dn(s) * 864e5).toLocaleDateString(undefined, { ...o, timeZone: 'UTC' }) : '—';
+const fmtShort = s => fmtDate(s, { day: 'numeric', month: 'short', year: '2-digit' });
+const fmtMonth = k => new Date(Date.UTC(+k.slice(0, 4), +k.slice(5, 7) - 1, 1)).toLocaleDateString(undefined, { month: 'short', year: 'numeric', timeZone: 'UTC' });
+const isNum = v => typeof v === 'number' && isFinite(v);
+const num = v => (v === '' || v == null || !isFinite(+v)) ? null : +v;
+const mean = a => { const v = a.filter(isNum); return v.length ? v.reduce((x, y) => x + y, 0) / v.length : null; };
+const sum = a => { const v = a.filter(isNum); return v.length ? v.reduce((x, y) => x + y, 0) : null; };
+const fmt = (v, d = 0) => isNum(v) ? v.toLocaleString(undefined, { minimumFractionDigits: d, maximumFractionDigits: d }) : '—';
+const signed = (v, d = 1) => isNum(v) ? (v > 0 ? '+' : v < 0 ? '−' : '±') + fmt(Math.abs(v), d) : '—';
+const pct = (a, b) => (isNum(a) && isNum(b) && b !== 0) ? (a - b) / Math.abs(b) * 100 : null;
+function slope(points) { // least-squares slope of y over x (x in days) → units/day
+  const p = points.filter(q => isNum(q.y)); if (p.length < 3) return null;
+  const mx = mean(p.map(q => q.x)), my = mean(p.map(q => q.y)); let sxy = 0, sxx = 0;
+  for (const q of p) { sxy += (q.x - mx) * (q.y - my); sxx += (q.x - mx) ** 2; }
+  return sxx ? sxy / sxx : null;
+}
+const round = (v, d = 2) => isNum(v) ? Math.round(v * 10 ** d) / 10 ** d : null;
+function toast(msg, ms = 2200) { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('on'), ms); }
+function download(blob, name) { const a = el('a', { href: URL.createObjectURL(blob), download: name }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }
+const debounce = (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
+
+/* ---------------- database (IndexedDB) ---------------- */
+const STORES = {
+  days: { keyPath: 'date' },            // one record per date: bodyweight, manual nutrition, activity, recovery, training session
+  meals: { keyPath: 'key' },            // `${date}|${mealNo}` → items with per-100 g snapshot
+  foods: { keyPath: 'id', autoIncrement: true },      // food library (per 100 g)
+  templates: { keyPath: 'id', autoIncrement: true },  // reusable meals
+  exercises: { keyPath: 'id', autoIncrement: true },  // exercise library
+  sets: { keyPath: 'id', autoIncrement: true },       // every working set
+  photos: { keyPath: 'id', autoIncrement: true },     // original photo file (Blob) + metadata
+  thumbs: { keyPath: 'id' },            // small preview generated from the photo (original untouched)
+  meta: { keyPath: 'k' }
+};
+const KEY = Object.fromEntries(Object.entries(STORES).map(([k, v]) => [k, v.keyPath]));
+const DATA_STORES = ['days', 'meals', 'foods', 'templates', 'exercises', 'sets', 'photos'];
+let idb;
+const S = {}; for (const k in STORES) S[k] = new Map();
+function openDB() {
+  return new Promise((res, rej) => {
+    const r = indexedDB.open('physique-log', 1);
+    r.onupgradeneeded = () => { const db = r.result; for (const [n, o] of Object.entries(STORES)) if (!db.objectStoreNames.contains(n)) db.createObjectStore(n, o); };
+    r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+  });
+}
+function tx(store, mode, fn) {
+  return new Promise((res, rej) => {
+    const t = idb.transaction(store, mode), r = fn(t.objectStore(store)); let out;
+    if (r) r.onsuccess = () => { out = r.result; };
+    t.oncomplete = () => res(out); t.onerror = () => rej(t.error); t.onabort = () => rej(t.error || new Error('Transaction aborted'));
+  });
+}
+async function loadAll() { for (const n in STORES) S[n] = new Map((await tx(n, 'readonly', s => s.getAll())).map(r => [r[KEY[n]], r])); }
+let version = 0;
+// Globally unique numeric IDs (time-ordered, so sorting by id still means creation order),
+// so records created on different devices never collide when synced.
+let lastId = 0;
+function nextId() { let id = Date.now() * 1000 + Math.floor(Math.random() * 1000); if (id <= lastId) id = lastId + 1; lastId = id; return id; }
+async function save(store, obj, silent) {
+  if (STORES[store].autoIncrement && obj[KEY[store]] == null) obj[KEY[store]] = nextId();
+  if (DATA_STORES.includes(store)) obj._u = Date.now();
+  const k = await tx(store, 'readwrite', s => s.put(obj));
+  obj[KEY[store]] = k; S[store].set(k, obj);
+  if (!silent) changed(); return obj;
+}
+async function remove(store, k, silent) { const old = S[store].get(k); if (DATA_STORES.includes(store) && old && !old.sample) await Cloud.recordDeletes(store, [k]); await tx(store, 'readwrite', s => s.delete(k)); S[store].delete(k); if (!silent) changed(); }
+async function clearStore(store) { await tx(store, 'readwrite', s => s.clear()); S[store].clear(); }
+function changed() { version++; scheduleSync(); updateBanners(); Cloud.onLocalChange(); }
+
+/* ---------------- domain calculations (pure) ---------------- */
+const MACROS = ['kcal', 'protein', 'carbs', 'fat', 'fiber'];
+const MACRO_LABEL = { kcal: 'kcal', protein: 'Protein', carbs: 'Carbs', fat: 'Fat', fiber: 'Fiber' };
+function itemMacros(it) { const o = {}; for (const m of MACROS) o[m] = (isNum(it.per100?.[m]) && isNum(it.grams)) ? it.per100[m] * it.grams / 100 : null; return o; }
+function totalsOf(items) { const o = { items: items.length }; for (const m of MACROS) o[m] = sum(items.map(i => itemMacros(i)[m])); return o; }
+// Epley estimate; only for 1–12 reps where the estimate is reasonable
+const e1rm = (w, r) => (isNum(w) && w > 0 && isNum(r) && r >= 1 && r <= 12) ? (r === 1 ? w : w * (1 + r / 30)) : null;
+function sessionStats(sets) {
+  const v = sets.filter(s => isNum(s.reps) && s.reps > 0).sort((a, b) => a.setNo - b.setNo);
+  if (!v.length) return null;
+  let top = v[0]; for (const s of v) { const w = s.weight || 0, tw = top.weight || 0; if (w > tw || (w === tw && s.reps > top.reps)) top = s; }
+  const e = v.map(s => e1rm(s.weight, s.reps)).filter(isNum);
+  return {
+    sets: v, nSets: v.length, top, topWeight: top.weight ?? 0, topReps: top.reps,
+    e1rm: e.length ? Math.max(...e) : null,
+    volume: v.reduce((a, s) => a + s.reps * (s.weight || 0), 0),
+    reps: v.reduce((a, s) => a + s.reps, 0)
+  };
+}
+const setTxt = s => `${isNum(s.weight) ? fmt(s.weight, s.weight % 1 ? 1 : 0) : 'BW'}×${s.reps ?? '?'}${isNum(s.rir) ? ` @${s.rir}` : ''}`;
+
+let cache = { v: -1 };
+function D() { if (cache.v !== version) { cache = computeDerived(); cache.v = version; } return cache; }
+function computeDerived() {
+  const setsByDate = new Map(), setsByEx = new Map(), mealTotals = new Map();
+  for (const s of S.sets.values()) {
+    if (!setsByDate.has(s.date)) setsByDate.set(s.date, []); setsByDate.get(s.date).push(s);
+    if (!setsByEx.has(s.exId)) setsByEx.set(s.exId, []); setsByEx.get(s.exId).push(s);
+  }
+  const mealsByDate = new Map();
+  for (const m of S.meals.values()) { if (!mealsByDate.has(m.date)) mealsByDate.set(m.date, []); mealsByDate.get(m.date).push(m); }
+  for (const [d, ms] of mealsByDate) { const items = ms.flatMap(m => m.items || []); if (items.length) mealTotals.set(d, totalsOf(items)); }
+  const dates = new Set([...S.days.keys(), ...mealTotals.keys(), ...setsByDate.keys()]);
+  const rows = [...dates].sort().map(date => buildRow(date, S.days.get(date) || {}, mealTotals.get(date), setsByDate.get(date)));
+  const byDate = new Map(rows.map(r => [r.date, r]));
+  const weekly = aggregate(rows, d => isoWeek(d).key);
+  for (const w of weekly) { const iw = isoWeek(w.rows[0].date); w.start = iw.start; w.end = iw.end; }
+  const monthly = aggregate(rows, monthKey);
+  const wMap = new Map(weekly.map(w => [w.key, w])), mMap = new Map(monthly.map(m => [m.key, m]));
+  for (const w of weekly) w.prev = wMap.get(isoWeek(addDays(w.start, -7)).key) || null;
+  for (const m of monthly) m.prev = mMap.get(prevMonthKey(m.key)) || null;
+  // exercise sessions
+  const exSessions = new Map();
+  for (const [exId, sets] of setsByEx) {
+    const byD = new Map(); for (const s of sets) { if (!byD.has(s.date)) byD.set(s.date, []); byD.get(s.date).push(s); }
+    const sess = [...byD].sort((a, b) => a[0] < b[0] ? -1 : 1).map(([date, ss]) => ({ date, ...sessionStats(ss) })).filter(x => x.nSets);
+    exSessions.set(exId, sess);
+  }
+  return { setsByDate, setsByEx, mealTotals, mealsByDate, rows, byDate, weekly, monthly, wMap, mMap, exSessions };
+}
+function buildRow(date, d, mt, sets) {
+  const useMeals = !!(mt && mt.items);
+  const r = {
+    date, weight: num(d.weight),
+    kcal: useMeals ? mt.kcal : num(d.kcal), protein: useMeals ? mt.protein : num(d.protein),
+    carbs: useMeals ? mt.carbs : num(d.carbs), fat: useMeals ? mt.fat : num(d.fat), fiber: useMeals ? mt.fiber : num(d.fiber),
+    nutriSource: useMeals ? 'meal log' : (['kcal', 'protein', 'carbs', 'fat', 'fiber'].some(k => isNum(num(d[k]))) ? 'manual' : ''),
+    steps: num(d.steps), cardioMin: num(d.cardioMin), cardioType: d.cardioType || '', distance: num(d.distance),
+    sleep: num(d.sleep), sleepQ: num(d.sleepQ), energy: num(d.energy),
+    nSets: sets ? sets.length : 0, trainType: d.trainType || '', trainMin: num(d.trainMin),
+    trained: (d.trained === 'yes' || (sets && sets.length)) ? true : d.trained === 'no' ? false : null,
+    notes: [d.wNote, d.nNote, d.rNote, d.tNote].filter(Boolean).join(' | '), sample: !!d.sample
+  };
+  r.hasData = ['weight', 'kcal', 'protein', 'steps', 'cardioMin', 'sleep', 'sleepQ', 'energy', 'trainMin'].some(k => isNum(r[k])) || r.trained !== null || !!r.notes;
+  return r;
+}
+function aggregate(rows, keyOf) {
+  const g = new Map();
+  for (const r of rows) { const k = keyOf(r.date); if (!g.has(k)) g.set(k, []); g.get(k).push(r); }
+  return [...g].map(([k, rs]) => summarize(k, rs)).sort((a, b) => a.key < b.key ? -1 : 1);
+}
+function summarize(key, rs) {
+  const col = k => rs.map(r => r[k]), cnt = k => col(k).filter(isNum).length;
+  return {
+    key, rows: rs, days: rs.filter(r => r.hasData).length,
+    weight: mean(col('weight')), weightN: cnt('weight'),
+    kcal: mean(col('kcal')), kcalN: cnt('kcal'), protein: mean(col('protein')), carbs: mean(col('carbs')), fat: mean(col('fat')), fiber: mean(col('fiber')),
+    steps: mean(col('steps')), stepsN: cnt('steps'),
+    cardioMin: sum(col('cardioMin')), cardioSessions: rs.filter(r => r.cardioMin > 0).length,
+    sessions: rs.filter(r => r.trained === true).length,
+    sleep: mean(col('sleep')), sleepN: cnt('sleep')
+  };
+}
+function rowsInRange(from, to) { return D().rows.filter(r => r.date >= from && r.date <= to); }
+function latestWeight(upTo = '9999') { const rs = D().rows; for (let i = rs.length - 1; i >= 0; i--) if (rs[i].date <= upTo && isNum(rs[i].weight)) return rs[i]; return null; }
+function rolling7(rows) { // 7-calendar-day trailing mean of recorded weigh-ins
+  const w = D().rows.filter(r => isNum(r.weight));
+  return rows.filter(r => isNum(r.weight)).map(r => { const n = dn(r.date); return { x: n, y: mean(w.filter(q => dn(q.date) > n - 7 && dn(q.date) <= n).map(q => q.weight)) }; });
+}
+const exName = id => S.exercises.get(id)?.name || '(deleted exercise)';
+
+/* ---------------- charts (canvas, no external libraries) ---------------- */
+const cssv = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+function niceStep(range, n) { const raw = range / n, p = 10 ** Math.floor(Math.log10(raw)), m = raw / p; return (m < 1.5 ? 1 : m < 3 ? 2 : m < 7 ? 5 : 10) * p; }
+class LineChart {
+  constructor(host, o) {
+    this.host = host; this.o = o; host.innerHTML = ''; host.classList.add('chart');
+    if (o.series.length > 1) host.append(el('div', { class: 'legend' }, o.series.map(s => el('span', {}, el('i', { class: s.dash ? 'dash' : '', style: `border-color:${cssv(s.color || '--s1')}` }), s.name))));
+    this.cv = el('canvas'); this.tip = el('div', { class: 'tip' });
+    this.wrap = el('div', { class: 'cwrap', style: `height:${o.height || 220}px` }, this.cv, this.tip); host.append(this.wrap);
+    this.hover = null;
+    this.wrap.addEventListener('pointermove', e => this.move(e));
+    this.wrap.addEventListener('pointerleave', () => { this.hover = null; this.tip.style.display = 'none'; this.draw(); });
+    new ResizeObserver(() => this.draw()).observe(this.wrap);
+    this.points = o.series.reduce((a, s) => a + s.points.filter(p => isNum(p.y)).length, 0);
+  }
+  draw() {
+    const o = this.o, W = this.wrap.clientWidth, H = this.wrap.clientHeight; if (!W) return;
+    const dpr = window.devicePixelRatio || 1; this.cv.width = W * dpr; this.cv.height = H * dpr;
+    const c = this.cv.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, W, H);
+    const pts = o.series.flatMap(s => s.points.filter(p => isNum(p.y)));
+    c.font = '11px system-ui,sans-serif'; c.fillStyle = cssv('--text-3');
+    if (!pts.length) { c.textAlign = 'center'; c.fillText('No data recorded in this period', W / 2, H / 2); this.L = null; return; }
+    let [x0, x1] = o.xDomain || [Math.min(...pts.map(p => p.x)), Math.max(...pts.map(p => p.x))];
+    if (x0 === x1) { x0 -= 3; x1 += 3; }
+    let y0 = Math.min(...pts.map(p => p.y)), y1 = Math.max(...pts.map(p => p.y));
+    if (o.zero) y0 = Math.min(0, y0);
+    if (y0 === y1) { y0 -= Math.abs(y0) * 0.05 || 1; y1 += Math.abs(y1) * 0.05 || 1; }
+    const pd = (y1 - y0) * 0.08; if (!o.zero || y0 < 0) y0 -= pd; y1 += pd;
+    const st = niceStep(y1 - y0, 4); y0 = Math.floor(y0 / st) * st; y1 = Math.ceil(y1 / st) * st;
+    const dig = st < 1 ? (st < 0.1 ? 2 : 1) : 0;
+    const ylab = v => (Math.abs(v) >= 10000 ? fmt(v / 1000, 0) + 'k' : fmt(v, dig));
+    let maxw = 0; for (let v = y0; v <= y1 + st / 2; v += st) maxw = Math.max(maxw, c.measureText(ylab(v)).width);
+    const L = Math.ceil(maxw) + 10, R = 12, T = o.unit ? 20 : 8, B = 22;
+    const X = v => L + (v - x0) / (x1 - x0) * (W - L - R), Y = v => T + (1 - (v - y0) / (y1 - y0)) * (H - T - B);
+    this.L = { X, Y, x0, x1, L, R, W, H, T, B };
+    c.strokeStyle = cssv('--grid'); c.lineWidth = 1; c.textAlign = 'right'; c.textBaseline = 'middle';
+    for (let v = y0; v <= y1 + st / 2; v += st) { const y = Math.round(Y(v)) + .5; c.beginPath(); c.moveTo(L, y); c.lineTo(W - R, y); c.stroke(); c.fillText(ylab(v), L - 6, y); }
+    if (o.unit) { c.textAlign = 'left'; c.textBaseline = 'top'; c.fillText(o.unit, 2, 0); }
+    // x ticks
+    const span = x1 - x0, n = Math.max(2, Math.min(8, Math.floor((W - L - R) / 95)));
+    c.textAlign = 'center'; c.textBaseline = 'top';
+    for (let i = 0; i <= n; i++) {
+      const v = Math.round(x0 + span * i / n), d = fromDn(v);
+      const lab = span > 200 ? fmtDate(d, { month: 'short', year: '2-digit' }) : fmtDate(d, { day: 'numeric', month: 'short' });
+      const x = X(v); c.textAlign = i === 0 ? 'left' : i === n ? 'right' : 'center'; c.fillText(lab, x, H - B + 6);
+    }
+    c.strokeStyle = cssv('--border-strong'); c.beginPath(); c.moveTo(L, H - B + .5); c.lineTo(W - R, H - B + .5); c.stroke();
+    // series
+    for (const s of o.series) {
+      const p = s.points.filter(q => isNum(q.y)).sort((a, b) => a.x - b.x); if (!p.length) continue;
+      const col = cssv(s.color || '--s1');
+      c.strokeStyle = col; c.lineWidth = s.width || 2; c.setLineDash(s.dash ? [5, 4] : []); c.lineJoin = 'round';
+      c.globalAlpha = s.alpha || 1; c.beginPath();
+      p.forEach((q, i) => { const gap = i && s.maxGap && q.x - p[i - 1].x > s.maxGap; (i === 0 || gap) ? c.moveTo(X(q.x), Y(q.y)) : c.lineTo(X(q.x), Y(q.y)); });
+      c.stroke(); c.setLineDash([]); c.globalAlpha = 1;
+      if (s.dots || p.length === 1) { c.fillStyle = col; for (const q of p) { c.beginPath(); c.arc(X(q.x), Y(q.y), s.r || 3, 0, 7); c.fill(); } }
+    }
+    if (this.hover != null) {
+      const x = X(this.hover); c.strokeStyle = cssv('--text-3'); c.lineWidth = 1; c.beginPath(); c.moveTo(Math.round(x) + .5, T); c.lineTo(Math.round(x) + .5, H - B); c.stroke();
+      for (const s of o.series) { const q = s.points.find(q => q.x === this.hover && isNum(q.y)); if (!q) continue;
+        c.fillStyle = cssv('--surface'); c.beginPath(); c.arc(x, Y(q.y), 6, 0, 7); c.fill();
+        c.fillStyle = cssv(s.color || '--s1'); c.beginPath(); c.arc(x, Y(q.y), 4, 0, 7); c.fill(); }
+    }
+  }
+  move(e) {
+    if (!this.L) return; const r = this.wrap.getBoundingClientRect(), px = e.clientX - r.left;
+    const xs = [...new Set(this.o.series.flatMap(s => s.points.filter(p => isNum(p.y)).map(p => p.x)))];
+    let best = null, bd = Infinity; for (const x of xs) { const d = Math.abs(this.L.X(x) - px); if (d < bd) { bd = d; best = x; } }
+    if (best == null) return; this.hover = best; this.draw();
+    const t = this.tip; t.innerHTML = '';
+    t.append(el('div', { class: 'd' }, this.o.xLabel ? this.o.xLabel(best) : fmtDate(fromDn(best))));
+    for (const s of this.o.series) { const q = s.points.find(q => q.x === best && isNum(q.y)); if (!q) continue;
+      t.append(el('div', { class: 'r' }, el('i', { style: `border-color:${cssv(s.color || '--s1')}` }), el('b', {}, fmt(q.y, s.digits ?? 0) + (s.unit ? ' ' + s.unit : '')), el('span', {}, s.name))); }
+    t.style.display = 'block';
+    const tw = t.offsetWidth, x = this.L.X(best); t.style.left = (x + 12 + tw > r.width ? x - tw - 12 : x + 12) + 'px'; t.style.top = '4px';
+  }
+}
+function chartCard(title, opts, extra) {
+  const host = el('div'); const card = el('div', { class: 'card' }, el('div', { class: 'charthead' }, el('h2', {}, title), extra || ''), host);
+  requestAnimationFrame(() => { card._chart = new LineChart(host, opts); });
+  return card;
+}
+const pts = (rows, k) => rows.filter(r => isNum(r[k])).map(r => ({ x: dn(r.date), y: r[k] }));
+
+/* ---------------- ZIP (store) writer/reader, XLSX, CSV ---------------- */
+const CRC_T = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+function crc32(u8) { let c = 0xFFFFFFFF; for (let i = 0; i < u8.length; i++) c = CRC_T[(c ^ u8[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
+async function makeZip(files) { // files: [{name, data: string|Uint8Array|Blob}]
+  const enc = new TextEncoder(), parts = [], central = []; let off = 0;
+  const d = new Date(), dt = ((d.getFullYear() - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate(), tm = (d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1);
+  for (const f of files) {
+    const data = typeof f.data === 'string' ? enc.encode(f.data) : f.data instanceof Blob ? new Uint8Array(await f.data.arrayBuffer()) : f.data;
+    const name = enc.encode(f.name), crc = crc32(data), size = data.length;
+    const lh = new DataView(new ArrayBuffer(30));
+    lh.setUint32(0, 0x04034b50, true); lh.setUint16(4, 20, true); lh.setUint16(6, 0x0800, true); lh.setUint16(8, 0, true);
+    lh.setUint16(10, tm, true); lh.setUint16(12, dt, true); lh.setUint32(14, crc, true); lh.setUint32(18, size, true); lh.setUint32(22, size, true);
+    lh.setUint16(26, name.length, true); lh.setUint16(28, 0, true);
+    parts.push(lh, name, data);
+    const ch = new DataView(new ArrayBuffer(46));
+    ch.setUint32(0, 0x02014b50, true); ch.setUint16(4, 20, true); ch.setUint16(6, 20, true); ch.setUint16(8, 0x0800, true); ch.setUint16(10, 0, true);
+    ch.setUint16(12, tm, true); ch.setUint16(14, dt, true); ch.setUint32(16, crc, true); ch.setUint32(20, size, true); ch.setUint32(24, size, true);
+    ch.setUint16(28, name.length, true); ch.setUint32(42, off, true);
+    central.push(ch, name);
+    off += 30 + name.length + size;
+    if (off > 0xFFFFFFFF) throw new Error('Backup larger than 4 GB — use the backup folder instead.');
+  }
+  const cdSize = central.reduce((a, p) => a + p.byteLength, 0);
+  const e = new DataView(new ArrayBuffer(22)); e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true); e.setUint32(12, cdSize, true); e.setUint32(16, off, true);
+  return new Blob([...parts, ...central, e]);
+}
+async function unzip(blob) {
+  const buf = new Uint8Array(await blob.arrayBuffer()), dv = new DataView(buf.buffer);
+  let e = buf.length - 22; while (e >= 0 && dv.getUint32(e, true) !== 0x06054b50) e--; if (e < 0) throw new Error('Not a ZIP file');
+  const n = dv.getUint16(e + 10, true); let p = dv.getUint32(e + 16, true); const out = new Map(), dec = new TextDecoder();
+  for (let i = 0; i < n; i++) {
+    const method = dv.getUint16(p + 10, true), csize = dv.getUint32(p + 20, true), nl = dv.getUint16(p + 28, true), xl = dv.getUint16(p + 30, true), cl = dv.getUint16(p + 32, true), lo = dv.getUint32(p + 42, true);
+    const name = dec.decode(buf.subarray(p + 46, p + 46 + nl)); p += 46 + nl + xl + cl;
+    const start = lo + 30 + dv.getUint16(lo + 26, true) + dv.getUint16(lo + 28, true); let data = buf.subarray(start, start + csize);
+    if (method === 8) data = new Uint8Array(await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
+    else if (method !== 0) continue;
+    if (!name.endsWith('/')) out.set(name, new Blob([data]));
+  }
+  return out;
+}
+const xesc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '');
+const colL = i => { let s = ''; i++; while (i) { const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; };
+const xlDate = s => dn(s) - Date.UTC(1899, 11, 30) / 864e5;
+// sheet: {name, cols:[header...], rows:[[cell...]]}; cell: null | number | string | {d:'YYYY-MM-DD'} | {f:'formula', v:cached}
+function sheetXml(sh) {
+  const rowXml = (cells, r) => `<row r="${r}">` + cells.map((v, i) => {
+    const ref = colL(i) + r;
+    if (v == null || v === '') return '';
+    if (typeof v === 'object' && v.d) return `<c r="${ref}" s="1"><v>${xlDate(v.d)}</v></c>`;
+    if (typeof v === 'object' && v.f) { const cv = v.v; const isS = typeof cv === 'string';
+      return `<c r="${ref}"${v.s ? ` s="${v.s}"` : ''}${isS ? ' t="str"' : ''}><f>${xesc(v.f)}</f>${cv == null ? '' : `<v>${isS ? xesc(cv) : cv}</v>`}</c>`; }
+    if (typeof v === 'number') return isFinite(v) ? `<c r="${ref}"><v>${v}</v></c>` : '';
+    return `<c r="${ref}" t="inlineStr"><is><t xml:space="preserve">${xesc(v)}</t></is></c>`;
+  }).join('') + '</row>';
+  const head = `<row r="1">` + sh.cols.map((h, i) => `<c r="${colL(i)}1" t="inlineStr" s="2"><is><t>${xesc(h)}</t></is></c>`).join('') + '</row>';
+  const widths = sh.cols.map((h, i) => `<col min="${i + 1}" max="${i + 1}" width="${Math.max(10, Math.min(40, h.length + 3))}" customWidth="1"/>`).join('');
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>${widths}</cols><sheetData>${head}${sh.rows.map((r, i) => rowXml(r, i + 2)).join('')}</sheetData><autoFilter ref="A1:${colL(sh.cols.length - 1)}${sh.rows.length + 1}"/></worksheet>`;
+}
+async function makeXlsx(sheets) {
+  const files = [
+    { name: '[Content_Types].xml', data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>${sheets.map((s, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')}</Types>` },
+    { name: '_rels/.rels', data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>` },
+    { name: 'xl/workbook.xml', data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${sheets.map((s, i) => `<sheet name="${xesc(s.name)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('')}</sheets><calcPr calcId="191029" fullCalcOnLoad="1"/></workbook>` },
+    { name: 'xl/_rels/workbook.xml.rels', data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${sheets.map((s, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('')}<Relationship Id="rId${sheets.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>` },
+    { name: 'xl/styles.xml', data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="2"><numFmt numFmtId="164" formatCode="yyyy-mm-dd"/><numFmt numFmtId="165" formatCode="0.00"/></numFmts><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="4"><xf xfId="0"/><xf numFmtId="164" xfId="0" applyNumberFormat="1"/><xf fontId="1" xfId="0" applyFont="1"/><xf numFmtId="165" xfId="0" applyNumberFormat="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>` },
+    ...sheets.map((s, i) => ({ name: `xl/worksheets/sheet${i + 1}.xml`, data: sheetXml(s) }))
+  ];
+  const z = await makeZip(files);
+  return new Blob([z], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+}
+function toCSV(cols, rows) {
+  const q = v => { if (v == null) return ''; if (typeof v === 'object' && v.d) return v.d; if (typeof v === 'object' && 'v' in v) v = v.v; const s = String(v ?? ''); return /[",\n;]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+  return '﻿' + [cols, ...rows].map(r => r.map(q).join(',')).join('\r\n');
+}
+
+/* ---------------- export tables (shared by CSV / XLSX) ---------------- */
+const r2 = v => isNum(v) ? round(v, 2) : null;
+function tableDaily() {
+  const cols = ['Date', 'Weight (kg)', 'Calories (kcal)', 'Protein (g)', 'Carbs (g)', 'Fat (g)', 'Fiber (g)', 'Nutrition source', 'Steps', 'Cardio (min)', 'Cardio type', 'Distance (km)', 'Sleep (h)', 'Sleep quality (1-5)', 'Energy (1-5)', 'Trained (1/0)', 'Training type', 'Training (min)', 'Sets logged', 'Notes', 'Demo'];
+  const rows = D().rows.map(r => [{ d: r.date }, r.weight, r2(r.kcal), r2(r.protein), r2(r.carbs), r2(r.fat), r2(r.fiber), r.nutriSource, r.steps, r.cardioMin, r.cardioType, r.distance, r.sleep, r.sleepQ, r.energy, r.trained === true ? 1 : r.trained === false ? 0 : null, r.trainType, r.trainMin, r.nSets || null, r.notes, r.sample ? 'demo' : '']);
+  return { name: 'Daily', cols, rows };
+}
+function tableWeekly(formulas) {
+  const cols = ['Week', 'Week start', 'Days with data', 'Avg weight (kg)', 'Weigh-ins', 'Change vs prev week (kg)', 'Avg kcal', 'Avg protein (g)', 'Avg carbs (g)', 'Avg fat (g)', 'Avg steps', 'Cardio total (min)', 'Training sessions', 'Avg sleep (h)'];
+  const rng = (r, c) => `Daily!$${c}:$${c},"<>"`;
+  const rows = D().weekly.map((w, i) => {
+    const r = i + 2, crit = `Daily!$A:$A,">="&$B${r},Daily!$A:$A,"<"&$B${r}+7`;
+    const avg = (c, v) => formulas ? { f: `IFERROR(AVERAGEIFS(Daily!$${c}:$${c},${crit}),"")`, v: r2(v) ?? '' } : r2(v);
+    return [w.key, { d: w.start }, w.days, avg('B', w.weight), w.weightN,
+      formulas ? { f: `IFERROR(D${r}-AVERAGEIFS(Daily!$B:$B,Daily!$A:$A,">="&$B${r}-7,Daily!$A:$A,"<"&$B${r}),"")`, v: (w.prev && isNum(w.prev.weight) && isNum(w.weight)) ? r2(w.weight - w.prev.weight) : '' } : (w.prev && isNum(w.weight) && isNum(w.prev.weight) ? r2(w.weight - w.prev.weight) : null),
+      avg('C', w.kcal), avg('D', w.protein), avg('E', w.carbs), avg('F', w.fat), avg('I', w.steps),
+      formulas ? { f: `IF(COUNTIFS(${crit},${rng(0, 'J')})=0,"",SUMIFS(Daily!$J:$J,${crit}))`, v: w.cardioMin ?? '' } : w.cardioMin,
+      formulas ? { f: `COUNTIFS(${crit},Daily!$P:$P,1)`, v: w.sessions } : w.sessions,
+      avg('M', w.sleep)];
+  });
+  return { name: 'Weekly', cols, rows };
+}
+function tableMonthly(formulas) {
+  const cols = ['Month', 'Month start', 'Days with data', 'Avg weight (kg)', 'Weigh-ins', 'Change vs prev month (kg)', 'Avg kcal', 'Avg protein (g)', 'Avg carbs (g)', 'Avg fat (g)', 'Avg steps', 'Cardio total (min)', 'Cardio sessions', 'Training sessions', 'Avg sleep (h)'];
+  const rows = D().monthly.map((m, i) => {
+    const r = i + 2, crit = `Daily!$A:$A,">="&$B${r},Daily!$A:$A,"<"&EDATE($B${r},1)`;
+    const avg = (c, v) => formulas ? { f: `IFERROR(AVERAGEIFS(Daily!$${c}:$${c},${crit}),"")`, v: r2(v) ?? '' } : r2(v);
+    const dv = m.prev && isNum(m.weight) && isNum(m.prev.weight) ? r2(m.weight - m.prev.weight) : null;
+    return [m.key, { d: m.key + '-01' }, m.days, avg('B', m.weight), m.weightN,
+      formulas ? { f: `IFERROR(D${r}-AVERAGEIFS(Daily!$B:$B,Daily!$A:$A,">="&EDATE($B${r},-1),Daily!$A:$A,"<"&$B${r}),"")`, v: dv ?? '' } : dv,
+      avg('C', m.kcal), avg('D', m.protein), avg('E', m.carbs), avg('F', m.fat), avg('I', m.steps),
+      formulas ? { f: `IF(COUNTIFS(${crit},Daily!$J:$J,"<>")=0,"",SUMIFS(Daily!$J:$J,${crit}))`, v: m.cardioMin ?? '' } : m.cardioMin,
+      formulas ? { f: `COUNTIFS(${crit},Daily!$J:$J,">0")`, v: m.cardioSessions } : m.cardioSessions,
+      formulas ? { f: `COUNTIFS(${crit},Daily!$P:$P,1)`, v: m.sessions } : m.sessions,
+      avg('M', m.sleep)];
+  });
+  return { name: 'Monthly', cols, rows };
+}
+function tableMeals() {
+  const cols = ['Date', 'Meal', 'Food', 'Grams', 'kcal', 'Protein (g)', 'Carbs (g)', 'Fat (g)', 'Fiber (g)', 'kcal/100g', 'Protein/100g', 'Carbs/100g', 'Fat/100g', 'Fiber/100g', 'Demo'];
+  const rows = [];
+  [...S.meals.values()].sort((a, b) => a.key < b.key ? -1 : 1).forEach(m => (m.items || []).forEach(it => { const mm = itemMacros(it);
+    rows.push([{ d: m.date }, m.meal, it.name, it.grams, ...MACROS.map(k => r2(mm[k])), ...MACROS.map(k => it.per100?.[k] ?? null), m.sample ? 'demo' : '']); }));
+  return { name: 'Meal items', cols, rows };
+}
+function tableSets() {
+  const cols = ['Date', 'Exercise', 'Muscle group', 'Set', 'Reps', 'Weight (kg)', 'RIR', 'Est. 1RM (kg)', 'Volume (kg)', 'Notes', 'Demo'];
+  const rows = [...S.sets.values()].sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : exName(a.exId).localeCompare(exName(b.exId)) || a.setNo - b.setNo)
+    .map(s => [{ d: s.date }, exName(s.exId), S.exercises.get(s.exId)?.muscle || '', s.setNo, s.reps, s.weight, s.rir, r2(e1rm(s.weight, s.reps)), isNum(s.reps) ? r2(s.reps * (s.weight || 0)) : null, s.notes || '', s.sample ? 'demo' : '']);
+  return { name: 'Sets', cols, rows };
+}
+function tableExSessions() {
+  const cols = ['Date', 'Exercise', 'Sets', 'Top set weight (kg)', 'Top set reps', 'Best est. 1RM (kg)', 'Volume (kg)', 'Total reps'];
+  const rows = []; for (const [id, ss] of D().exSessions) for (const s of ss) rows.push([{ d: s.date }, exName(id), s.nSets, s.topWeight, s.topReps, r2(s.e1rm), r2(s.volume), s.reps]);
+  rows.sort((a, b) => a[0].d < b[0].d ? -1 : a[0].d > b[0].d ? 1 : a[1].localeCompare(b[1]));
+  return { name: 'Exercise sessions', cols, rows };
+}
+function tableFoods() { return { name: 'Food library', cols: ['Food', 'kcal/100g', 'Protein/100g', 'Carbs/100g', 'Fat/100g', 'Fiber/100g'], rows: [...S.foods.values()].sort((a, b) => a.name.localeCompare(b.name)).map(f => [f.name, ...MACROS.map(k => f[k] ?? null)]) }; }
+function tablePhotos() { return { name: 'Photos', cols: ['Date', 'Week', 'Pose', 'File in backup folder', 'Original file name', 'Width', 'Height', 'Size (bytes)', 'Note'], rows: [...S.photos.values()].sort((a, b) => a.date < b.date ? -1 : 1).map(p => [{ d: p.date }, isoWeek(p.date).key, p.pose, photoPath(p), p.name || '', p.w || null, p.h || null, p.size || null, p.note || '']) }; }
+async function exportXlsx() {
+  const blob = await makeXlsx([tableDaily(), tableWeekly(true), tableMonthly(true), tableExSessions(), tableSets(), tableMeals(), tableFoods(), tablePhotos()]);
+  download(blob, `PhysiqueLog_${today()}.xlsx`);
+}
+function exportCSV(which) { const t = { daily: tableDaily, weekly: () => tableWeekly(false), monthly: () => tableMonthly(false), sets: tableSets, meals: tableMeals }[which](); download(new Blob([toCSV(t.cols, t.rows)], { type: 'text/csv' }), `PhysiqueLog_${which}_${today()}.csv`); }
+
+/* ---------------- backup / restore ---------------- */
+const extOf = p => (p.name && /\.([a-z0-9]{2,5})$/i.exec(p.name)?.[1].toLowerCase()) || ({ 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/heic': 'heic' }[p.type] || 'img');
+const photoPath = p => `photos/${p.date.slice(0, 4)}/${p.date}_${p.pose.replace(/[^a-z0-9-]/gi, '')}_${p.id}.${extOf(p)}`;
+function exportData() {
+  const o = { app: 'Physique Log', format: 1, exported: new Date().toISOString() };
+  for (const s of DATA_STORES) o[s] = [...S[s].values()].map(r => s === 'photos' ? (({ blob, ...m }) => ({ ...m, file: photoPath(r) }))(r) : r);
+  return o;
+}
+async function backupZip() {
+  toast('Building backup…');
+  const data = exportData(), files = [{ name: 'physique-log-data.json', data: JSON.stringify(data, null, 1) }];
+  for (const p of S.photos.values()) if (p.blob) files.push({ name: photoPath(p), data: p.blob });
+  download(await makeZip(files), `PhysiqueLog_backup_${today()}.zip`);
+  await save('meta', { k: 'lastBackup', v: Date.now() }, true); updateBanners();
+}
+function backupJSON() { download(new Blob([JSON.stringify(exportData(), null, 1)], { type: 'application/json' }), `PhysiqueLog_data_${today()}.json`); save('meta', { k: 'lastBackup', v: Date.now() }, true).then(updateBanners); }
+async function restoreData(data, files) {
+  if (!data || data.app !== 'Physique Log') throw new Error('This file is not a Physique Log backup.');
+  const keepBlobs = new Map([...S.photos.values()].map(p => [p.id, p]));
+  for (const s of DATA_STORES) await Cloud.recordDeletes(s, [...S[s].values()].filter(r => !r.sample).map(r => r[KEY[s]]));
+  for (const s of [...DATA_STORES, 'thumbs']) await clearStore(s);
+  for (const s of DATA_STORES) for (const r of data[s] || []) {
+    if (s === 'photos') {
+      const { file, ...m } = r; let blob = files?.get(file) || null;
+      const old = keepBlobs.get(m.id); if (!blob && old && old.date === m.date && old.pose === m.pose) blob = old.blob;
+      if (blob && m.type && !blob.type) blob = new Blob([blob], { type: m.type });
+      m.blob = blob; m.missing = !blob; await save('photos', m, true);
+    } else await save(s, r, true);
+  }
+  changed();
+  for (const p of S.photos.values()) if (p.blob) await makeThumb(p);
+}
+async function restoreFromFile(file) {
+  try {
+    let data, files = null;
+    if (/\.zip$/i.test(file.name)) { files = await unzip(file); const j = files.get('physique-log-data.json'); if (!j) throw new Error('ZIP has no physique-log-data.json'); data = JSON.parse(await j.text()); }
+    else data = JSON.parse(await file.text());
+    const n = (data.days || []).length;
+    if (!confirm(`Restore backup from ${data.exported?.slice(0, 10) || '?'} (${n} daily records, ${(data.photos || []).length} photos)?\n\nThis REPLACES the data currently in the app. Make a backup first if unsure.`)) return;
+    await restoreData(data, files); toast('Backup restored'); render();
+  } catch (e) { alert('Restore failed: ' + e.message); }
+}
+
+/* -------- mirror to a folder on disk (File System Access API, Chrome/Edge) -------- */
+let dirHandle = null, dirOK = false, syncing = false;
+async function initFolder() { const m = S.meta.get('dir'); if (!m?.handle) return; dirHandle = m.handle; try { dirOK = (await dirHandle.queryPermission({ mode: 'readwrite' })) === 'granted'; } catch { dirOK = false; } }
+async function connectFolder() {
+  if (!window.showDirectoryPicker) { alert('Your browser does not support folder access. Use Chrome or Edge, or use the ZIP backup.'); return; }
+  try { dirHandle = await showDirectoryPicker({ id: 'physique-log', mode: 'readwrite' }); } catch { return; }
+  await save('meta', { k: 'dir', handle: dirHandle, name: dirHandle.name }, true); dirOK = true; await syncFolder(); render();
+}
+async function reconnectFolder() { try { dirOK = (await dirHandle.requestPermission({ mode: 'readwrite' })) === 'granted'; } catch { dirOK = false; } if (dirOK) { await syncFolder(); } updateBanners(); render(); }
+let syncTimer; function scheduleSync() { if (!dirOK) return; clearTimeout(syncTimer); syncTimer = setTimeout(syncFolder, 1500); }
+async function fileAt(root, path, create) { const parts = path.split('/'); let d = root; for (const p of parts.slice(0, -1)) d = await d.getDirectoryHandle(p, { create }); return d.getFileHandle(parts.at(-1), { create }); }
+async function writeAt(root, path, data) { const fh = await fileAt(root, path, true); const w = await fh.createWritable(); await w.write(data); await w.close(); }
+async function syncFolder() {
+  if (!dirOK || syncing) return; syncing = true;
+  try {
+    const json = JSON.stringify(exportData(), null, 1);
+    await writeAt(dirHandle, 'physique-log-data.json', json);
+    await writeAt(dirHandle, `history/physique-log-data_${today()}.json`, json);
+    let added = 0;
+    for (const p of S.photos.values()) {
+      if (!p.blob) continue;
+      try { const f = await (await fileAt(dirHandle, photoPath(p), false)).getFile(); if (f.size === p.blob.size) continue; } catch { }
+      await writeAt(dirHandle, photoPath(p), p.blob); added++;
+    }
+    await save('meta', { k: 'lastSync', v: Date.now() }, true);
+    if (added) toast(`Backup folder: ${added} photo file(s) written`);
+  } catch (e) { console.error(e); toast('Backup folder sync failed: ' + e.message, 4000); }
+  syncing = false; updateBanners();
+}
+async function restoreFromFolder() {
+  if (!window.showDirectoryPicker) { alert('Folder access needs Chrome or Edge.'); return; }
+  let h; try { h = await showDirectoryPicker({ id: 'physique-log', mode: 'read' }); } catch { return; }
+  try {
+    const data = JSON.parse(await (await (await h.getFileHandle('physique-log-data.json')).getFile()).text());
+    const files = new Map();
+    for (const p of data.photos || []) { try { files.set(p.file, await (await fileAt(h, p.file, false)).getFile()); } catch { } }
+    if (!confirm(`Restore from folder "${h.name}" (${(data.days || []).length} daily records, ${files.size}/${(data.photos || []).length} photo files found)?\n\nThis REPLACES the data currently in the app.`)) return;
+    await restoreData(data, files); toast('Restored from folder'); render();
+  } catch (e) { alert('Restore failed: ' + e.message); }
+}
+
+/* ---------------- photos: thumbnails (originals are never modified) ---------------- */
+async function makeThumb(p) {
+  try {
+    const bmp = await createImageBitmap(p.blob); const r = Math.min(1, 480 / Math.max(bmp.width, bmp.height));
+    const c = el('canvas', { width: Math.round(bmp.width * r), height: Math.round(bmp.height * r) }); c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+    const t = await new Promise(res => c.toBlob(res, 'image/jpeg', 0.82));
+    if (!p.w) { p.w = bmp.width; p.h = bmp.height; await save('photos', p, true); }
+    await save('thumbs', { id: p.id, blob: t }, true); bmp.close?.();
+    return true;
+  } catch { return false; } // e.g. HEIC in Chrome: original kept, no preview possible
+}
+const urlCache = new Map();
+function blobUrl(key, blob) { if (!blob) return null; const c = urlCache.get(key); if (c && c.blob === blob) return c.url; if (c) URL.revokeObjectURL(c.url); const url = URL.createObjectURL(blob); urlCache.set(key, { blob, url }); return url; }
+const thumbUrl = p => blobUrl('t' + p.id, S.thumbs.get(p.id)?.blob);
+const fullUrl = p => blobUrl('f' + p.id, p.blob);
+const POSES = ['front', 'side', 'back'];
+const poseLabel = p => p ? p[0].toUpperCase() + p.slice(1) : '';
+async function addPhotos(files, date, pose, note) {
+  if (!date) { alert('Choose a date first'); return; }
+  pose = (pose || 'other').trim().toLowerCase() || 'other';
+  await demoGuard();
+  let n = 0, dup = 0;
+  for (const f of files) {
+    if (!/^image\//.test(f.type) && !/\.(heic|heif|jpe?g|png|webp|tiff?)$/i.test(f.name)) continue;
+    if ([...S.photos.values()].some(p => p.date === date && p.pose === pose && p.size === f.size && p.name === f.name)) { dup++; continue; }
+    const p = await save('photos', { date, pose, note: note || '', blob: f, name: f.name, type: f.type, size: f.size, added: Date.now() });
+    if (!(await makeThumb(p))) toast(`${f.name}: stored, but this browser cannot display this format (e.g. HEIC).`, 5000);
+    n++;
+  }
+  toast(`${n} photo(s) added${dup ? `, ${dup} duplicate(s) skipped` : ''}`);
+}
+
+/* ZoomPane: zoom (wheel / pinch / buttons / double-click) and pan (drag) over one or more
+   images. Images are drawn at their real size × zoom, so full resolution is used when zoomed. */
+class ZoomPane {
+  constructor(stage, imgs, onChange) {
+    this.stage = stage; this.imgs = imgs; this.s = 1; this.x = 0; this.y = 0; this.onChange = onChange; this.ptr = new Map();
+    this.lvl = el('div', { class: 'zoomlvl' }); stage.append(this.lvl);
+    imgs.forEach(i => i.addEventListener('load', () => this.apply()));
+    stage.addEventListener('wheel', e => { e.preventDefault(); const r = stage.getBoundingClientRect(); this.zoomAt(e.clientX - r.left, e.clientY - r.top, Math.exp(-e.deltaY * 0.0015)); }, { passive: false });
+    stage.addEventListener('pointerdown', e => { if (e.target.closest('.handle')) return; stage.setPointerCapture(e.pointerId); this.ptr.set(e.pointerId, { x: e.clientX, y: e.clientY }); });
+    stage.addEventListener('pointermove', e => {
+      if (!this.ptr.has(e.pointerId)) return; const prev = this.ptr.get(e.pointerId);
+      if (this.ptr.size === 1) { this.x += e.clientX - prev.x; this.y += e.clientY - prev.y; this.ptr.set(e.pointerId, { x: e.clientX, y: e.clientY }); this.apply(true); }
+      else if (this.ptr.size === 2) {
+        const [a, b] = [...this.ptr.values()], d0 = Math.hypot(a.x - b.x, a.y - b.y); this.ptr.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        const [c, d] = [...this.ptr.values()], d1 = Math.hypot(c.x - d.x, c.y - d.y), r = stage.getBoundingClientRect();
+        if (d0 > 0) this.zoomAt((c.x + d.x) / 2 - r.left, (c.y + d.y) / 2 - r.top, d1 / d0);
+      }
+    });
+    const up = e => this.ptr.delete(e.pointerId); stage.addEventListener('pointerup', up); stage.addEventListener('pointercancel', up);
+    stage.addEventListener('dblclick', e => { const r = stage.getBoundingClientRect(); if (this.s > 1.01) this.reset(); else this.zoomAt(e.clientX - r.left, e.clientY - r.top, 2.5); });
+    new ResizeObserver(() => this.apply()).observe(stage);
+  }
+  zoomAt(px, py, f) { const s2 = Math.min(16, Math.max(1, this.s * f)); this.x = px - (px - this.x) * (s2 / this.s); this.y = py - (py - this.y) * (s2 / this.s); this.s = s2; this.apply(true); }
+  zoomBy(f) { this.zoomAt(this.stage.clientWidth / 2, this.stage.clientHeight / 2, f); }
+  reset() { this.s = 1; this.x = 0; this.y = 0; this.apply(true); }
+  actual() { // 1 image pixel = 1 screen pixel for the first image
+    const i = this.imgs.find(i => i.naturalWidth); if (!i) return; const cw = this.stage.clientWidth, ch = this.stage.clientHeight;
+    const fit = Math.min(cw / i.naturalWidth, ch / i.naturalHeight); this.s = 1; this.x = 0; this.y = 0; this.zoomBy(1 / fit);
+  }
+  set(st) { this.s = st.s; this.x = st.x; this.y = st.y; this.apply(false); }
+  apply(user) {
+    const cw = this.stage.clientWidth, ch = this.stage.clientHeight; if (!cw) return;
+    this.x = Math.min(0, Math.max(cw * (1 - this.s), this.x)); this.y = Math.min(0, Math.max(ch * (1 - this.s), this.y));
+    for (const i of this.imgs) {
+      if (!i.naturalWidth) continue; const r = Math.min(cw / i.naturalWidth, ch / i.naturalHeight), bw = i.naturalWidth * r, bh = i.naturalHeight * r;
+      Object.assign(i.style, { left: (this.x + (cw - bw) / 2 * this.s) + 'px', top: (this.y + (ch - bh) / 2 * this.s) + 'px', width: bw * this.s + 'px', height: bh * this.s + 'px' });
+    }
+    const i = this.imgs.find(i => i.naturalWidth);
+    if (i) { const r = Math.min(cw / i.naturalWidth, ch / i.naturalHeight) * this.s; this.lvl.textContent = `${Math.round(this.s * 100)}% · ${Math.round(r * 100)}% px`; }
+    if (user && this.onChange) this.onChange({ s: this.s, x: this.x, y: this.y });
+  }
+}
+
+/* ---------------- demo data ---------------- */
+function rng(seed) { return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+const DEMO_FOODS = [
+  ['Oats', 372, 13.5, 58.7, 7, 10], ['Whey protein', 390, 78, 7, 6, 0], ['Blueberries', 57, 0.7, 14.5, 0.3, 2.4], ['Apple', 52, 0.3, 13.8, 0.2, 2.4],
+  ['Chicken breast (cooked)', 165, 31, 0, 3.6, 0], ['White rice (cooked)', 130, 2.7, 28.2, 0.3, 0.4], ['Olive oil', 884, 0, 0, 100, 0],
+  ['Greek yogurt 0%', 59, 10.3, 3.6, 0.4, 0], ['Eggs', 143, 12.6, 0.7, 9.5, 0], ['Broccoli', 34, 2.8, 6.6, 0.4, 2.6], ['Banana', 89, 1.1, 22.8, 0.3, 2.6],
+  ['Salmon (cooked)', 206, 22, 0, 12.4, 0], ['Potatoes (boiled)', 87, 1.9, 20.1, 0.1, 1.8], ['Wholegrain bread', 247, 13, 41, 3.4, 7], ['Peanut butter', 588, 25, 20, 50, 6]
+];
+const DEMO_TEMPLATES = [
+  ['Oats breakfast', [['Oats', 80], ['Whey protein', 30], ['Blueberries', 100], ['Apple', 150]]],
+  ['Yogurt bowl', [['Greek yogurt 0%', 300], ['Banana', 120], ['Peanut butter', 15]]],
+  ['Chicken & rice', [['Chicken breast (cooked)', 180], ['White rice (cooked)', 250], ['Broccoli', 150], ['Olive oil', 10]]],
+  ['Eggs & toast', [['Eggs', 120], ['Wholegrain bread', 70]]],
+  ['Salmon & potatoes', [['Salmon (cooked)', 150], ['Potatoes (boiled)', 300], ['Broccoli', 100]]]
+];
+const DEMO_EX = { Upper: [['Bench press', 'Chest', 80], ['Barbell row', 'Back', 70], ['Overhead press', 'Shoulders', 45], ['Lat pulldown', 'Back', 65]], Lower: [['Hack squat', 'Quads', 120], ['Romanian deadlift', 'Hamstrings', 100], ['Lying leg curl', 'Hamstrings', 45], ['Standing calf raise', 'Calves', 80]] };
+function demoPhoto(date, pose, k) { // synthetic placeholder silhouette, clearly labelled DEMO
+  const W = 1200, H = 1600, c = el('canvas', { width: W, height: H }), g = c.getContext('2d');
+  const bg = g.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, '#3a3f47'); bg.addColorStop(1, '#22262c'); g.fillStyle = bg; g.fillRect(0, 0, W, H);
+  g.fillStyle = '#c9a58a'; const cx = W / 2, waist = (pose === 'side' ? 150 : 205) - k * 4, sh = pose === 'side' ? 170 : 300;
+  g.beginPath(); g.arc(cx, 260, 90, 0, 7); g.fill();
+  g.beginPath(); g.moveTo(cx - sh, 420); g.quadraticCurveTo(cx - sh - 20, 520, cx - waist, 860); g.lineTo(cx - waist + 10, 1000); g.lineTo(cx - 150, 1520); g.lineTo(cx - 40, 1520); g.lineTo(cx, 1060);
+  g.lineTo(cx + 40, 1520); g.lineTo(cx + 150, 1520); g.lineTo(cx + waist - 10, 1000); g.lineTo(cx + waist, 860); g.quadraticCurveTo(cx + sh + 20, 520, cx + sh, 420); g.closePath(); g.fill();
+  if (pose !== 'side') { g.lineWidth = 70; g.strokeStyle = '#c9a58a'; g.lineCap = 'round'; for (const s of [-1, 1]) { g.beginPath(); g.moveTo(cx + s * (sh - 20), 450); g.lineTo(cx + s * (sh + 50), 900); g.stroke(); } }
+  g.strokeStyle = 'rgba(0,0,0,.25)'; g.lineWidth = 3; g.beginPath(); g.moveTo(cx - waist, 860); g.lineTo(cx + waist, 860); g.stroke();
+  for (let y = 0; y < H; y += 100) { g.fillStyle = 'rgba(255,255,255,.08)'; g.fillRect(0, y, W, 1); }
+  g.fillStyle = 'rgba(255,255,255,.85)'; g.font = 'bold 64px system-ui,sans-serif'; g.fillText('DEMO PHOTO', 40, 90);
+  g.font = '40px system-ui,sans-serif'; g.fillText(`${date} · ${pose.toUpperCase()}`, 40, 150);
+  g.font = '28px system-ui,sans-serif'; g.fillText('Fine detail grid for zoom test →', 40, 1560); for (let x = 560; x < 1160; x += 6) { g.fillRect(x, 1540, 2, 30); }
+  return new Promise(res => c.toBlob(res, 'image/png'));
+}
+async function loadDemo() {
+  if (hasSample() && !confirm('Demo data is already loaded. Reload it?')) return;
+  if (hasSample()) await removeSample(true);
+  toast('Generating demo data…', 5000);
+  const R = rng(42), end = today(), start = addDays(end, -83);
+  const foods = {}; for (const [name, kcal, protein, carbs, fat, fiber] of DEMO_FOODS) foods[name] = await save('foods', { name, kcal, protein, carbs, fat, fiber, sample: true }, true);
+  const mkItem = (n, g) => { const f = foods[n]; return { name: n, foodId: f.id, grams: g, per100: { kcal: f.kcal, protein: f.protein, carbs: f.carbs, fat: f.fat, fiber: f.fiber } }; };
+  const tpls = []; for (const [name, items] of DEMO_TEMPLATES) tpls.push(await save('templates', { name, items: items.map(([n, g]) => mkItem(n, g)), sample: true }, true));
+  const ex = {}; for (const k in DEMO_EX) for (const [name, muscle] of DEMO_EX[k]) ex[name] = await save('exercises', { name, muscle, sample: true }, true);
+  let sessionNo = { Upper: 0, Lower: 0 };
+  for (let i = 0; i < 84; i++) {
+    const date = addDays(start, i), wd = (((dn(date) + 3) % 7) + 7) % 7; // 0 = Monday
+    const d = { date, sample: true };
+    if (R() > 0.12) d.weight = round(84.2 - i * 0.055 + (R() - 0.5) * 1.0 + (wd === 0 ? 0.3 : 0), 1);
+    const mealLogged = i >= 70;
+    if (!mealLogged && R() > 0.1) { d.kcal = Math.round(2450 + (R() - 0.5) * 400); d.protein = Math.round(175 + (R() - 0.5) * 30); d.fat = Math.round(70 + (R() - 0.5) * 20); d.carbs = Math.round((d.kcal - d.protein * 4 - d.fat * 9) / 4); d.fiber = Math.round(28 + (R() - 0.5) * 10); }
+    if (R() > 0.05) d.steps = Math.round(9000 + (R() - 0.5) * 6000);
+    if ([1, 3, 5].includes(wd)) { d.cardioMin = 20 + Math.round(R() * 4) * 5; d.cardioType = 'Incline walk'; d.distance = round(d.cardioMin * 0.09, 2); }
+    if (R() > 0.15) { d.sleep = round(6.5 + R() * 2, 2); d.sleepQ = 2 + Math.floor(R() * 4); d.energy = 2 + Math.floor(R() * 4); }
+    const type = wd === 0 || wd === 3 ? 'Upper' : wd === 1 || wd === 4 ? 'Lower' : null;
+    if (type) { d.trained = 'yes'; d.trainType = type; d.trainMin = 60 + Math.round(R() * 4) * 5; d.tNote = R() > 0.8 ? 'Felt strong' : ''; }
+    else d.trained = 'no';
+    await save('days', d, true);
+    if (type) {
+      const sn = sessionNo[type]++;
+      for (const [name, , base] of DEMO_EX[type]) {
+        const cycle = sn % 3, w = base + Math.floor(sn / 3) * (base >= 100 ? 5 : 2.5), reps0 = 8 + cycle;
+        for (let s = 1; s <= 3; s++) {
+          const reps = Math.max(5, reps0 - (s - 1) - (R() > 0.7 ? 1 : 0));
+          await save('sets', { date, exId: ex[name].id, setNo: s, reps, weight: w, rir: s === 3 ? 1 : 2, notes: '', sample: true }, true);
+        }
+      }
+    }
+    if (mealLogged) for (let m = 1; m <= 5; m++) {
+      const t = tpls[m - 1]; const items = t.items.map(it => ({ ...it, per100: { ...it.per100 }, grams: Math.round(it.grams * (0.9 + R() * 0.2)) }));
+      await save('meals', { key: `${date}|${m}`, date, meal: m, items, sample: true }, true);
+    }
+  }
+  for (let k = 0; k < 6; k++) {
+    const date = addDays(start, k * 14 + 1);
+    for (const pose of POSES) { const blob = await demoPhoto(date, pose, k); const p = await save('photos', { date, pose, note: 'Demo', blob, name: `demo_${date}_${pose}.png`, type: 'image/png', size: blob.size, added: Date.now(), sample: true }, true); await makeThumb(p); }
+  }
+  changed(); toast('Demo data loaded'); render();
+}
+const hasSample = () => DATA_STORES.some(s => [...S[s].values()].some(r => r.sample));
+async function removeSample(silent) {
+  if (!silent && !confirm('Remove ALL demo records (marked "demo")? Your own records are kept.')) return;
+  const realEx = new Set([...S.sets.values()].filter(s => !s.sample).map(s => s.exId));
+  for (const s of DATA_STORES) for (const r of [...S[s].values()]) {
+    if (!r.sample) continue;
+    if (s === 'exercises' && realEx.has(r.id)) { r.sample = false; await save(s, r, true); continue; }
+    await remove(s, r[KEY[s]], true); if (s === 'photos') await remove('thumbs', r.id, true);
+  }
+  changed(); if (!silent) { toast('Demo data removed'); render(); }
+}
+let demoAsked = false;
+async function demoGuard() {
+  if (demoAsked || !hasSample()) return; demoAsked = true;
+  if (confirm('Demo data is still loaded.\n\nRemove the demo data now so it does not mix with your real records?\n\nOK = remove demo data   ·   Cancel = keep it for now')) await removeSample(true);
+}
+
+/* ---------------- banners / status ---------------- */
+function updateBanners() {
+  const b = $('#banners'); if (!b) return; b.innerHTML = '';
+  const cb = Cloud.banner(); if (cb) b.append(cb); Cloud.paint();
+  if (hasSample()) b.append(el('div', { class: 'banner' }, el('b', {}, 'Demo data loaded.'), 'Records marked “demo” are sample data for exploring the app.', el('button', { class: 'btn sm', onclick: () => removeSample() }, 'Remove demo data')));
+  const m = S.meta.get('dir');
+  if (m && !dirOK) b.append(el('div', { class: 'banner' }, el('b', {}, 'Backup folder not connected this session.'), `Click to allow writing to “${m.name}”.`, el('button', { class: 'btn sm primary', onclick: reconnectFolder }, 'Reconnect backup folder')));
+  const last = Math.max(S.meta.get('lastBackup')?.v || 0, S.meta.get('lastSync')?.v || 0);
+  const realCount = [...S.days.values()].filter(d => !d.sample).length;
+  if (!m && !Cloud.valid() && realCount >= 3 && Date.now() - last > 7 * 864e5) b.append(el('div', { class: 'banner' }, el('b', {}, 'No backup in the last 7 days.'), 'Browser data can be wiped by clearing site data.', el('button', { class: 'btn sm', onclick: () => go('database') }, 'Set up backups')));
+  const f = $('#footStatus'); if (f) f.textContent = dirOK ? `Backup folder: ${m.name} ✓` : m ? 'Backup folder: reconnect needed' : 'Stored in this browser';
+}
+
+/* ---------------- views ---------------- */
+const VIEWS = {}; let current = 'dashboard';
+const ui = { range: '30', dailyDate: today(), nutDate: today(), trDate: today(), exId: null, perfEx: null, week: null, mMetric: 'weight', dbTab: 'daily', galPose: 'all', galMonth: 'all', cmpPose: 'front', cmpA: null, cmpB: null, cmpMode: 'side', cmpSync: true, upDate: today() };
+function go(v) { location.hash = v; }
+function render() {
+  current = (location.hash.slice(1) || 'dashboard').split('/')[0]; if (!VIEWS[current]) current = 'dashboard';
+  $$('nav#side a').forEach(a => a.classList.toggle('on', a.dataset.v === current));
+  const v = $('#view'); v.innerHTML = ''; VIEWS[current](v); updateBanners();
+}
+window.addEventListener('hashchange', render);
+function header(title, sub, right) { return el('div', { class: 'spread' }, el('div', {}, el('h1', {}, title), sub ? el('p', { class: 'sub', style: 'margin:0' }, sub) : ''), right || ''); }
+function dateNav(val, onChange) {
+  const inp = el('input', { type: 'date', value: val, max: '2100-12-31', onchange: e => e.target.value && onChange(e.target.value) });
+  return el('div', { class: 'datenav' }, el('button', { class: 'btn icon', title: 'Previous day', onclick: () => onChange(addDays(val, -1)) }, '‹'), inp,
+    el('button', { class: 'btn icon', title: 'Next day', onclick: () => onChange(addDays(val, 1)) }, '›'),
+    val !== today() ? el('button', { class: 'btn sm', onclick: () => onChange(today()) }, 'Today') : el('span', { class: 'pill' }, 'Today'));
+}
+function kpi(label, value, unit, sub) { return el('div', { class: 'kpi' }, el('div', { class: 'l' }, label), el('div', { class: 'v' }, value, unit ? el('small', {}, unit) : ''), sub ? el('div', { class: 's' }, sub) : ''); }
+function tableEl(cols, rows, opts = {}) {
+  const t = el('table', {}, el('thead', {}, el('tr', {}, cols.map(c => el('th', { class: c.num ? 'num' : '' }, c.label ?? c)))),
+    el('tbody', {}, rows.map(r => el('tr', { class: r.onclick ? 'click' : '', onclick: r.onclick || null }, (r.cells || r).map((v, i) => el('td', { class: cols[i]?.num ? 'num' : '' }, v))))));
+  return el('div', { class: 'tbl', style: opts.max ? `max-height:${opts.max}px` : '' }, t);
+}
+const rangeStart = () => ui.range === 'all' ? (D().rows[0]?.date || today()) : addDays(today(), -(+ui.range - 1));
+
+/* ===== 1. Dashboard ===== */
+VIEWS.dashboard = v => {
+  const d = D();
+  if (!d.rows.length && !S.photos.size) {
+    v.append(header('Welcome to Physique Log'), el('div', { class: 'card welcome' },
+      el('p', {}, 'Your data is stored privately in this browser on this computer. Start by logging today, or load the demo data to see every feature with sample records (removable with one click).'),
+      el('div', { class: 'row' }, el('button', { class: 'btn primary', onclick: () => go('daily') }, 'Log today'), el('button', { class: 'btn', onclick: loadDemo }, 'Load demo data')),
+      el('div', { class: 'note' }, 'Tip: set up the backup folder in Historical Database → Data management, so your records and original photos are also saved as files on disk.')));
+    return;
+  }
+  const seg = el('div', { class: 'seg' }, [['7', '7 days'], ['30', '30 days'], ['90', '90 days'], ['182', '6 months'], ['all', 'All time']].map(([k, l]) => el('button', { class: ui.range === k ? 'on' : '', onclick: () => { ui.range = k; render(); } }, l)));
+  v.append(header('Dashboard', `Averages use only days with a recorded value — missing days are never counted as zero.`, seg));
+  const from = rangeStart(), to = today(), rows = rowsInRange(from, to), R = summarize('range', rows);
+  const cw = isoWeek(today()), thisW = d.wMap.get(cw.key), prevW = d.wMap.get(isoWeek(addDays(cw.start, -7)).key);
+  const lw = latestWeight();
+  const last30 = rowsInRange(addDays(today(), -29), today()), sl = slope(last30.filter(r => isNum(r.weight)).map(r => ({ x: dn(r.date), y: r.weight })));
+  const dW = thisW && prevW && isNum(thisW.weight) && isNum(prevW.weight) ? thisW.weight - prevW.weight : null;
+  const nd = (n, what = 'days') => `${n} ${what} with data`;
+  v.append(el('div', { class: 'kpis' },
+    kpi('Current bodyweight', fmt(lw?.weight, 1), 'kg', lw ? fmtDate(lw.date) : 'no weigh-in yet'),
+    kpi('This week avg', fmt(thisW?.weight, 2), 'kg', `${thisW?.weightN || 0} weigh-ins · ${cw.key}`),
+    kpi('Previous week avg', fmt(prevW?.weight, 2), 'kg', `${prevW?.weightN || 0} weigh-ins`),
+    kpi('Week-over-week', signed(dW, 2), 'kg', isNum(dW) && prevW.weight ? `${signed(dW / prevW.weight * 100, 2)} %` : 'needs both weeks'),
+    kpi('Monthly trend', isNum(sl) ? signed(sl * 30, 2) : '—', 'kg / 30 d', isNum(sl) ? `linear fit, last 30 days (${signed(sl * 7, 2)} kg/wk)` : 'needs ≥3 weigh-ins'),
+    kpi('Avg steps', fmt(R.steps), '', nd(R.stepsN)),
+    kpi('Avg calories', fmt(R.kcal), 'kcal', nd(R.kcalN)),
+    kpi('Avg protein', fmt(R.protein), 'g', nd(R.kcalN)),
+    kpi('Avg carbs', fmt(R.carbs), 'g', nd(R.kcalN)),
+    kpi('Avg fat', fmt(R.fat), 'g', nd(R.kcalN)),
+    kpi('Training sessions', fmt(R.sessions), '', `in selected period`),
+    kpi('Cardio sessions', fmt(R.cardioSessions), '', `${fmt(R.cardioMin)} min total`),
+    kpi('Avg sleep', fmt(R.sleep, 1), 'h', nd(R.sleepN))));
+  const xd = [dn(from), dn(to)];
+  const wk = d.weekly.filter(w => w.end >= from && isNum(w.weight));
+  const exOpts = [...d.exSessions].filter(([, s]) => s.length).sort((a, b) => b[1].length - a[1].length);
+  if (!ui.perfEx || !d.exSessions.has(ui.perfEx)) ui.perfEx = exOpts[0]?.[0] ?? null;
+  const perfSel = el('select', { onchange: e => { ui.perfEx = +e.target.value; render(); } }, exOpts.map(([id]) => el('option', { value: id, selected: id === ui.perfEx }, exName(id))));
+  const perf = (d.exSessions.get(ui.perfEx) || []).filter(s => s.date >= from);
+  v.append(el('div', { class: 'grid2' },
+    chartCard('Bodyweight', { xDomain: xd, unit: 'kg', series: [{ name: 'Morning weight', points: pts(rows, 'weight'), dots: true, width: 1, alpha: .55, digits: 1, unit: 'kg' }, { name: '7-day average', color: '--s2', points: rolling7(rows), digits: 2, unit: 'kg' }] }),
+    chartCard('Weekly average bodyweight', { unit: 'kg', xLabel: x => `Week of ${fmtDate(fromDn(x))}`, series: [{ name: 'Weekly avg', points: wk.map(w => ({ x: dn(w.start), y: w.weight })), dots: true, digits: 2, unit: 'kg' }] }),
+    chartCard('Calorie intake', { xDomain: xd, unit: 'kcal', series: [{ name: 'Calories', points: pts(rows, 'kcal'), dots: rows.length < 60, unit: 'kcal', maxGap: 3 }] }),
+    chartCard('Protein intake', { xDomain: xd, unit: 'g', series: [{ name: 'Protein', points: pts(rows, 'protein'), dots: rows.length < 60, unit: 'g', maxGap: 3 }] }),
+    chartCard('Daily steps', { xDomain: xd, zero: true, series: [{ name: 'Steps', points: pts(rows, 'steps'), dots: rows.length < 60, maxGap: 3 }] }),
+    chartCard('Cardio duration', { xDomain: xd, zero: true, unit: 'min', series: [{ name: 'Cardio', points: pts(rows.filter(r => r.cardioMin > 0), 'cardioMin'), dots: true, unit: 'min' }] }),
+    chartCard('Training performance — est. 1RM per session', { xDomain: xd, unit: 'kg', series: [{ name: 'Best est. 1RM', points: perf.filter(s => isNum(s.e1rm)).map(s => ({ x: dn(s.date), y: s.e1rm })), dots: true, digits: 1, unit: 'kg' }, { name: 'Top-set weight', color: '--s2', dash: true, points: perf.map(s => ({ x: dn(s.date), y: s.topWeight })), dots: true, digits: 1, unit: 'kg' }] }, exOpts.length ? perfSel : el('span', { class: 'muted small' }, 'No sets logged'))));
+};
+
+/* ===== 2. Daily tracking ===== */
+const TRAIN_TYPES = ['Upper', 'Lower', 'Push', 'Pull', 'Legs', 'Full Body', 'Other'];
+const DAY_SECTIONS = [
+  ['Bodyweight', [['weight', 'Morning bodyweight (kg)', 'n', 0.05], ['wNote', 'Notes', 't']]],
+  ['Nutrition', [['kcal', 'Calories (kcal)', 'n', 1], ['protein', 'Protein (g)', 'n', 1], ['carbs', 'Carbohydrates (g)', 'n', 1], ['fat', 'Fat (g)', 'n', 1], ['fiber', 'Fiber (g)', 'n', 1], ['nNote', 'Notes', 't']]],
+  ['Activity', [['steps', 'Steps', 'n', 1], ['cardioMin', 'Cardio (min)', 'n', 1], ['cardioType', 'Cardio type', 't', 'cardiolist'], ['distance', 'Distance (km, optional)', 'n', 0.01]]],
+  ['Recovery', [['sleep', 'Sleep (hours)', 'n', 0.25], ['sleepQ', 'Sleep quality (optional)', 'q'], ['energy', 'Energy level (optional)', 'q'], ['rNote', 'Recovery notes', 't']]],
+  ['Training', [['trained', 'Trained today?', 'yn'], ['trainType', 'Training type', 'tt'], ['trainMin', 'Duration (min)', 'n', 1], ['tNote', 'Performance notes', 't']]]
+];
+const NUMERIC_DAY = ['weight', 'kcal', 'protein', 'carbs', 'fat', 'fiber', 'steps', 'cardioMin', 'distance', 'sleep', 'sleepQ', 'energy', 'trainMin'];
+async function saveDay(date, patch) {
+  await demoGuard();
+  const old = S.days.get(date) || { date };
+  const d = { ...old, ...patch, date, updated: Date.now() }; if (old.sample) d.sample = false;
+  const empty = !Object.entries(d).some(([k, v]) => !['date', 'updated', 'sample', '_u'].includes(k) && v !== null && v !== '' && v !== undefined);
+  if (empty) { if (S.days.has(date)) await remove('days', date); return null; }
+  return save('days', d);
+}
+VIEWS.daily = v => {
+  const date = ui.dailyDate, d = S.days.get(date) || {}, mt = D().mealTotals.get(date), nSets = (D().setsByDate.get(date) || []).length;
+  const status = el('span', { class: 'status' }, S.days.has(date) ? `Existing entry — edits are corrections${d.sample ? ' (demo record)' : ''}` : 'New entry');
+  v.append(header('Daily Tracking', 'Everything for one day on one screen. Changes save automatically. Leave anything blank that you did not measure.', el('div', { class: 'row' }, dateNav(date, x => { ui.dailyDate = x; render(); }), status)));
+  const form = el('div', { class: 'form-grid' });
+  const commit = debounce(async () => {
+    const patch = {};
+    for (const i of $$('[data-k]', form)) { if (i.disabled) continue; const k = i.dataset.k; patch[k] = NUMERIC_DAY.includes(k) ? num(i.value) : i.value.trim(); }
+    try { await saveDay(date, patch); status.textContent = 'Saved ✓ ' + new Date().toLocaleTimeString(); status.className = 'status saved'; refreshRecent(); }
+    catch (e) { status.textContent = 'Save failed: ' + e.message; }
+  }, 400);
+  for (const [sec, fields] of DAY_SECTIONS) {
+    const fs = el('div', { class: 'fs' });
+    const useMeals = sec === 'Nutrition' && mt && mt.items;
+    for (const [k, label, type, extra] of fields) {
+      let inp;
+      if (type === 'n') inp = el('input', { type: 'number', step: String(extra), min: '0', inputmode: 'decimal', value: useMeals && MACROS.includes(k) ? (isNum(mt[k]) ? String(round(mt[k], 0)) : '') : (d[k] ?? ''), disabled: !!(useMeals && MACROS.includes(k)) });
+      else if (type === 'q') inp = el('select', {}, el('option', { value: '' }, '—'), [1, 2, 3, 4, 5].map(n => el('option', { value: n, selected: +d[k] === n }, `${n} ${['very poor', 'poor', 'ok', 'good', 'very good'][n - 1]}`)));
+      else if (type === 'yn') inp = el('select', {}, el('option', { value: '' }, '—'), el('option', { value: 'yes', selected: d[k] === 'yes' }, 'Yes'), el('option', { value: 'no', selected: d[k] === 'no' }, 'No'));
+      else if (type === 'tt') inp = el('select', {}, el('option', { value: '' }, '—'), TRAIN_TYPES.map(t => el('option', { value: t, selected: d[k] === t }, t)));
+      else inp = el('input', { type: 'text', value: d[k] ?? '', list: extra || null });
+      inp.dataset.k = k; inp.addEventListener('input', commit); inp.addEventListener('change', commit);
+      fs.append(el('label', { class: 'f' + (type === 't' ? ' wide' : '') }, label, inp));
+    }
+    const card = el('div', { class: 'card', style: 'margin:0' }, el('h3', {}, sec), fs);
+    if (useMeals) card.append(el('div', { class: 'note' }, `Calculated from your meal log (${mt.items} food items). Edit meals in `, el('a', { href: '#nutrition', onclick: () => { ui.nutDate = date; } }, 'Nutrition & Meals'), '.'));
+    if (sec === 'Training' && nSets) card.append(el('div', { class: 'note' }, `${nSets} working sets logged for this date — `, el('a', { href: '#training', onclick: () => { ui.trDate = date; } }, 'open Training Log'), '. Days with sets count as training days automatically.'));
+    form.append(card);
+  }
+  v.append(form);
+  const recent = el('div', { class: 'card', style: 'margin-top:16px' });
+  function refreshRecent() {
+    recent.innerHTML = ''; recent.append(el('h2', {}, 'Last 14 days'), el('p', { class: 'muted small', style: 'margin-top:-6px' }, 'Click a row to edit that day. “—” means not recorded.'));
+    const rows = []; for (let i = 0; i < 14; i++) { const dt = addDays(today(), -i), r = D().byDate.get(dt) || {};
+      rows.push({ onclick: () => { ui.dailyDate = dt; render(); scrollTo(0, 0); }, cells: [fmtDate(dt), fmt(r.weight, 1), fmt(r.kcal), fmt(r.protein), fmt(r.steps), fmt(r.cardioMin), fmt(r.sleep, 1), r.trained === true ? (r.trainType || 'Yes') : r.trained === false ? 'Rest' : '—'] }); }
+    recent.append(tableEl(['Date', { label: 'Weight', num: 1 }, { label: 'kcal', num: 1 }, { label: 'Protein', num: 1 }, { label: 'Steps', num: 1 }, { label: 'Cardio min', num: 1 }, { label: 'Sleep h', num: 1 }, 'Training'], rows));
+  }
+  refreshRecent(); v.append(recent);
+  setTimeout(() => { const w = $('[data-k=weight]', form); if (w && !w.value) w.focus(); }, 30);
+};
+
+/* ===== 3. Nutrition & meal plans ===== */
+const foodByName = n => [...S.foods.values()].find(f => f.name.toLowerCase() === n.trim().toLowerCase());
+function refreshLists() {
+  $('#foodlist').replaceChildren(...[...S.foods.values()].sort((a, b) => a.name.localeCompare(b.name)).map(f => el('option', { value: f.name })));
+  $('#exlist').replaceChildren(...[...S.exercises.values()].sort((a, b) => a.name.localeCompare(b.name)).map(e => el('option', { value: e.name })));
+}
+const snap = f => ({ kcal: num(f.kcal), protein: num(f.protein), carbs: num(f.carbs), fat: num(f.fat), fiber: num(f.fiber) });
+async function saveMeal(date, n, items) {
+  await demoGuard();
+  const key = `${date}|${n}`, old = S.meals.get(key);
+  if (!items.length) { if (old) await remove('meals', key); return; }
+  await save('meals', { key, date, meal: n, items, updated: Date.now() });
+}
+function totalsStrip(t) { return el('div', { class: 'totals' }, MACROS.map(m => el('div', {}, el('span', {}, m === 'kcal' ? 'Calories' : MACRO_LABEL[m] + ' (g)'), el('b', {}, fmt(t?.[m], m === 'kcal' ? 0 : 1))))); }
+VIEWS.nutrition = v => {
+  refreshLists();
+  const date = ui.nutDate;
+  v.append(header('Nutrition & Meal Plans', 'Five meals per day. Pick foods from your library (macros per 100 g); totals calculate automatically. Use templates for meals you repeat.', dateNav(date, x => { ui.nutDate = x; render(); })));
+  const dayCard = el('div', { class: 'card' });
+  const refreshDay = () => {
+    const t = D().mealTotals.get(date), manual = S.days.get(date);
+    dayCard.replaceChildren(el('div', { class: 'spread', style: 'margin-bottom:8px' }, el('h2', { style: 'margin:0' }, 'Daily totals · ' + fmtDate(date)),
+      el('div', { class: 'row' }, el('button', { class: 'btn sm', onclick: copyPrev }, 'Copy all meals from previous logged day'))), totalsStrip(t),
+      !t && manual && isNum(num(manual.kcal)) ? el('div', { class: 'note' }, `No meals logged; manual daily totals from Daily Tracking are used for this date (${fmt(num(manual.kcal))} kcal).`) : '',
+      t && manual && isNum(num(manual.kcal)) ? el('div', { class: 'note' }, 'Meal log is used for this date; the manual totals in Daily Tracking are ignored while meals exist.') : '');
+  };
+  async function copyPrev() {
+    const prev = [...D().mealsByDate.keys()].filter(x => x < date).sort().pop();
+    if (!prev) { toast('No earlier meal log found'); return; }
+    if (D().mealTotals.has(date) && !confirm(`Replace today's meals with those from ${fmtDate(prev)}?`)) return;
+    for (let n = 1; n <= 5; n++) { const m = S.meals.get(`${prev}|${n}`); await saveMeal(date, n, m ? m.items.map(i => ({ ...i, per100: { ...i.per100 } })) : []); }
+    render(); toast('Copied meals from ' + fmtDate(prev));
+  }
+  refreshDay(); v.append(dayCard);
+  for (let n = 1; n <= 5; n++) v.append(mealCard(date, n, refreshDay));
+  // food library + templates
+  v.append(foodLibraryCard(), templatesCard());
+  // weekly average + history
+  const wk = isoWeek(date), w = D().wMap.get(wk.key);
+  const hist = D().rows.filter(r => isNum(r.kcal)).slice().reverse();
+  v.append(el('div', { class: 'card', style: 'margin-top:16px' }, el('h2', {}, `Weekly average intake · ${wk.key} (${fmtShort(wk.start)} – ${fmtShort(wk.end)})`),
+    w && w.kcalN ? totalsStrip(w) : el('p', { class: 'muted' }, 'No nutrition recorded this week.'), w ? el('p', { class: 'muted small' }, `Averaged over ${w.kcalN} day(s) with nutrition recorded.`) : ''));
+  v.append(el('div', { class: 'card' }, el('h2', {}, 'Historical nutrition records'),
+    tableEl(['Date', { label: 'kcal', num: 1 }, { label: 'Protein', num: 1 }, { label: 'Carbs', num: 1 }, { label: 'Fat', num: 1 }, { label: 'Fiber', num: 1 }, 'Source'],
+      hist.map(r => ({ onclick: () => { ui.nutDate = r.date; render(); scrollTo(0, 0); }, cells: [fmtDate(r.date), fmt(r.kcal), fmt(r.protein), fmt(r.carbs), fmt(r.fat), fmt(r.fiber), r.nutriSource] })), { max: 420 })));
+};
+function mealCard(date, n, onTotals) {
+  const card = el('div', { class: 'meal' });
+  const draw = () => {
+    const m = S.meals.get(`${date}|${n}`), items = m ? m.items.map(i => ({ ...i })) : [], t = totalsOf(items);
+    const persist = async () => { await saveMeal(date, n, items); draw(); onTotals(); };
+    const tplSel = el('select', { onchange: async e => { const tp = S.templates.get(+e.target.value); e.target.value = ''; if (!tp) return;
+      let mode = 'replace'; if (items.length) mode = confirm(`Meal ${n} already has items.\nOK = replace them with “${tp.name}”\nCancel = add “${tp.name}” to the existing items`) ? 'replace' : 'append';
+      const add = tp.items.map(i => ({ ...i, per100: { ...i.per100 } })); await saveMeal(date, n, mode === 'replace' ? add : [...items, ...add]); draw(); onTotals(); toast(`Applied template “${tp.name}”`); } },
+      el('option', { value: '' }, 'Use template…'), [...S.templates.values()].sort((a, b) => a.name.localeCompare(b.name)).map(tp => el('option', { value: tp.id }, tp.name)));
+    const saveTpl = el('button', { class: 'btn sm', disabled: !items.length, onclick: async () => {
+      const name = prompt('Template name (e.g. “Oats breakfast”):', ''); if (!name) return;
+      const ex = [...S.templates.values()].find(x => x.name.toLowerCase() === name.trim().toLowerCase());
+      if (ex && !confirm(`Template “${ex.name}” exists. Overwrite it?`)) return;
+      await save('templates', { ...(ex || {}), name: name.trim(), items: items.map(i => ({ ...i, per100: { ...i.per100 } })), sample: false }); toast('Template saved'); render(); } }, 'Save as template');
+    const clear = el('button', { class: 'btn sm danger', disabled: !items.length, onclick: async () => { if (confirm(`Clear Meal ${n}?`)) { items.length = 0; await persist(); } } }, 'Clear');
+    const rows = items.map((it, idx) => { const mm = itemMacros(it);
+      const g = el('input', { type: 'number', min: '0', step: '1', value: it.grams ?? '', onchange: async e => { it.grams = num(e.target.value); await persist(); } });
+      return el('tr', {}, el('td', {}, it.name), el('td', { class: 'num' }, g), MACROS.map(k => el('td', { class: 'num' }, fmt(mm[k], k === 'kcal' ? 0 : 1))),
+        el('td', {}, el('button', { class: 'btn icon sm', title: 'Remove', onclick: async () => { items.splice(idx, 1); await persist(); } }, '✕'))); });
+    const foodIn = el('input', { class: 'food', list: 'foodlist', placeholder: 'Food (type to search library)' });
+    const gIn = el('input', { type: 'number', min: '0', placeholder: 'grams', style: 'width:90px' });
+    const nf = el('div', { class: 'newfood', style: 'display:none' });
+    const add = async () => {
+      const name = foodIn.value.trim(), grams = num(gIn.value); if (!name) { foodIn.focus(); return; } if (!isNum(grams)) { gIn.focus(); return; }
+      const f = foodByName(name);
+      if (f) { items.push({ name: f.name, foodId: f.id, grams, per100: snap(f) }); await persist(); setTimeout(() => $('input.food', card)?.focus(), 0); return; }
+      nf.style.display = 'flex'; nf.replaceChildren(el('div', { style: 'width:100%' }, el('b', {}, `“${name}” is not in your food library.`), ' Enter its values per 100 g (from the label) — it will be saved for next time.'));
+      const ins = {}; for (const k of MACROS) { ins[k] = el('input', { type: 'number', min: '0', step: '0.1' }); nf.append(el('label', { class: 'f' }, k === 'kcal' ? 'kcal / 100 g' : `${MACRO_LABEL[k]} g / 100 g`, ins[k])); }
+      nf.append(el('button', { class: 'btn primary', onclick: async () => {
+        if (!isNum(num(ins.kcal.value))) { ins.kcal.focus(); return; }
+        const f2 = await save('foods', { name, ...Object.fromEntries(MACROS.map(k => [k, num(ins[k].value)])) }); refreshLists();
+        items.push({ name, foodId: f2.id, grams, per100: snap(f2) }); await persist(); } }, 'Save food & add'), el('button', { class: 'btn', onclick: () => { nf.style.display = 'none'; } }, 'Cancel'));
+      ins.kcal.focus();
+    };
+    gIn.addEventListener('keydown', e => e.key === 'Enter' && add()); foodIn.addEventListener('keydown', e => e.key === 'Enter' && gIn.focus());
+    card.replaceChildren(
+      el('header', {}, el('div', { class: 'row' }, el('b', {}, `Meal ${n}`), el('span', { class: 'muted small' }, items.length ? `${fmt(t.kcal)} kcal · P ${fmt(t.protein)} · C ${fmt(t.carbs)} · F ${fmt(t.fat)} · Fib ${fmt(t.fiber)}` : 'empty')),
+        el('div', { class: 'row' }, tplSel, saveTpl, clear)),
+      el('div', { class: 'body' },
+        items.length ? el('table', {}, el('thead', {}, el('tr', {}, ['Food', 'Grams', 'kcal', 'Protein', 'Carbs', 'Fat', 'Fiber', ''].map((h, i) => el('th', { class: i && i < 7 ? 'num' : '' }, h)))),
+          el('tbody', {}, rows), el('tfoot', {}, el('tr', {}, el('th', {}, 'Meal total'), el('th', { class: 'num' }, fmt(sum(items.map(i => i.grams)))), MACROS.map(k => el('th', { class: 'num' }, fmt(t[k], k === 'kcal' ? 0 : 1))), el('th')))) : '',
+        el('div', { class: 'addrow' }, foodIn, gIn, el('button', { class: 'btn', onclick: add }, 'Add')), nf));
+  };
+  draw(); return card;
+}
+function foodLibraryCard() {
+  const card = el('div', { class: 'card' });
+  const draw = () => {
+    const foods = [...S.foods.values()].sort((a, b) => a.name.localeCompare(b.name));
+    const newIn = { name: el('input', { placeholder: 'Food name', class: 'wide' }) }; for (const k of MACROS) newIn[k] = el('input', { type: 'number', min: '0', step: '0.1', placeholder: k === 'kcal' ? 'kcal' : MACRO_LABEL[k] });
+    card.replaceChildren(el('h2', {}, 'Food library (values per 100 g)'),
+      el('p', { class: 'muted small', style: 'margin-top:-6px' }, 'Editing a food changes future entries only; logged meals keep the values they were logged with, so history never changes silently.'),
+      tableEl(['Food', { label: 'kcal', num: 1 }, { label: 'P', num: 1 }, { label: 'C', num: 1 }, { label: 'F', num: 1 }, { label: 'Fib', num: 1 }, ''],
+        [...foods.map(f => [el('input', { class: 'wide', value: f.name, onchange: async e => { f.name = e.target.value.trim() || f.name; await save('foods', f); refreshLists(); } }),
+          ...MACROS.map(k => el('input', { type: 'number', min: '0', step: '0.1', value: f[k] ?? '', onchange: async e => { f[k] = num(e.target.value); await save('foods', f); } })),
+          el('button', { class: 'btn icon sm', title: 'Delete food', onclick: async () => { if (confirm(`Delete “${f.name}” from the library? Logged meals are not affected.`)) { await remove('foods', f.id); refreshLists(); draw(); } } }, '✕')]),
+        [newIn.name, ...MACROS.map(k => newIn[k]), el('button', { class: 'btn sm primary', onclick: async () => {
+          const name = newIn.name.value.trim(); if (!name) return; if (foodByName(name)) { alert('Food already exists'); return; }
+          await save('foods', { name, ...Object.fromEntries(MACROS.map(k => [k, num(newIn[k].value)])) }); refreshLists(); draw(); } }, 'Add')]], { max: 420 }));
+  };
+  draw(); return card;
+}
+function templatesCard() {
+  const tps = [...S.templates.values()].sort((a, b) => a.name.localeCompare(b.name));
+  return el('div', { class: 'card' }, el('h2', {}, 'Meal templates'),
+    el('p', { class: 'muted small', style: 'margin-top:-6px' }, 'Build a meal once, click “Save as template”, then choose it from “Use template…” in any meal. You can still change quantities afterwards.'),
+    tps.length ? tps.map(tp => { const t = totalsOf(tp.items); return el('div', { style: 'border-bottom:1px solid var(--border);padding:8px 0' },
+      el('div', { class: 'spread', style: 'margin:0' }, el('b', {}, tp.name, tp.sample ? el('span', { class: 'pill demo', style: 'margin-left:6px' }, 'demo') : ''),
+        el('div', { class: 'row' }, el('button', { class: 'btn sm', onclick: async () => { const n = prompt('Rename template', tp.name); if (n) { tp.name = n.trim(); await save('templates', tp); render(); } } }, 'Rename'),
+          el('button', { class: 'btn sm danger', onclick: async () => { if (confirm(`Delete template “${tp.name}”?`)) { await remove('templates', tp.id); render(); } } }, 'Delete'))),
+      el('div', { class: 'small muted' }, tp.items.map(i => `${i.name} ${i.grams} g`).join(' · ')),
+      el('div', { class: 'small' }, `${fmt(t.kcal)} kcal · P ${fmt(t.protein)} g · C ${fmt(t.carbs)} g · F ${fmt(t.fat)} g · Fib ${fmt(t.fiber)} g`)); }) : el('p', { class: 'muted' }, 'No templates yet.'));
+}
+
+/* ===== 4. Training log ===== */
+const MUSCLES = ['Chest', 'Back', 'Shoulders', 'Biceps', 'Triceps', 'Forearms', 'Quads', 'Hamstrings', 'Glutes', 'Calves', 'Abs', 'Full body', 'Other'];
+async function saveSet(s) { await demoGuard(); if (s.sample) s.sample = false; return save('sets', s); }
+VIEWS.training = v => {
+  refreshLists();
+  const date = ui.trDate, day = S.days.get(date) || {};
+  v.append(header('Training Log', 'Log every working set. Each exercise shows your previous session so you know what to beat.', dateNav(date, x => { ui.trDate = x; render(); })));
+  const setDay = async patch => { await saveDay(date, patch); };
+  v.append(el('div', { class: 'card' }, el('div', { class: 'row' },
+    el('label', { class: 'f' }, 'Session type', el('select', { onchange: e => setDay({ trainType: e.target.value, trained: e.target.value ? 'yes' : day.trained || '' }) }, el('option', { value: '' }, '—'), TRAIN_TYPES.map(t => el('option', { value: t, selected: day.trainType === t }, t)))),
+    el('label', { class: 'f' }, 'Duration (min)', el('input', { type: 'number', min: '0', value: day.trainMin ?? '', style: 'width:110px', onchange: e => setDay({ trainMin: num(e.target.value) }) })),
+    el('label', { class: 'f', style: 'flex:1;min-width:240px' }, 'Performance notes', el('input', { type: 'text', value: day.tNote ?? '', onchange: e => setDay({ tNote: e.target.value }) }))),
+    el('div', { class: 'note' }, 'These fields are shared with Daily Tracking → Training.')));
+  const sets = D().setsByDate.get(date) || [];
+  const order = []; for (const s of [...sets].sort((a, b) => a.id - b.id)) if (!order.includes(s.exId)) order.push(s.exId);
+  const list = el('div'); v.append(list);
+  for (const exId of order) list.append(exerciseBlock(date, exId));
+  // add exercise
+  const nameIn = el('input', { list: 'exlist', placeholder: 'Exercise (e.g. Hack squat)', style: 'width:260px' });
+  const musSel = el('select', {}, el('option', { value: '' }, 'Muscle group…'), MUSCLES.map(m => el('option', {}, m)));
+  nameIn.addEventListener('input', () => { const e = [...S.exercises.values()].find(x => x.name.toLowerCase() === nameIn.value.trim().toLowerCase()); if (e) musSel.value = e.muscle || ''; });
+  const addEx = async () => {
+    const name = nameIn.value.trim(); if (!name) { nameIn.focus(); return; }
+    let ex = [...S.exercises.values()].find(x => x.name.toLowerCase() === name.toLowerCase());
+    if (!ex) { if (!musSel.value) { alert('Choose a muscle group for this new exercise.'); musSel.focus(); return; } ex = await save('exercises', { name, muscle: musSel.value }); }
+    else if (musSel.value && musSel.value !== ex.muscle) { ex.muscle = musSel.value; await save('exercises', ex); }
+    if ((D().setsByDate.get(date) || []).some(s => s.exId === ex.id)) { toast('Already in this session'); return; }
+    const last = (D().exSessions.get(ex.id) || []).filter(s => s.date < date).pop(), first = last?.sets[0];
+    await saveSet({ date, exId: ex.id, setNo: 1, reps: null, weight: first?.weight ?? null, rir: null, notes: '' });
+    render();
+  };
+  nameIn.addEventListener('keydown', e => e.key === 'Enter' && addEx());
+  v.append(el('div', { class: 'card' }, el('h2', {}, 'Add exercise'), el('div', { class: 'row' }, nameIn, musSel, el('button', { class: 'btn primary', onclick: addEx }, 'Add exercise')),
+    el('p', { class: 'muted small' }, 'New exercise names are added to your exercise library automatically. Weight for the first set is pre-filled from your last session.')));
+  // library
+  const exs = [...S.exercises.values()].sort((a, b) => a.muscle === b.muscle ? a.name.localeCompare(b.name) : (a.muscle || '').localeCompare(b.muscle || ''));
+  v.append(el('details', { class: 'card' }, el('summary', {}, `Exercise library (${exs.length})`),
+    tableEl(['Exercise', 'Muscle group', { label: 'Sessions', num: 1 }, ''], exs.map(e => [
+      el('input', { class: 'wide', value: e.name, onchange: async ev => { const n = ev.target.value.trim(); if (n) { e.name = n; await save('exercises', e); refreshLists(); } } }),
+      el('select', { onchange: async ev => { e.muscle = ev.target.value; await save('exercises', e); } }, MUSCLES.map(m => el('option', { selected: e.muscle === m }, m))),
+      String((D().exSessions.get(e.id) || []).length),
+      el('button', { class: 'btn sm danger', onclick: async () => { if ((D().setsByEx.get(e.id) || []).length) { alert('This exercise has logged sets and cannot be deleted. Rename it instead.'); return; } await remove('exercises', e.id); render(); } }, 'Delete')]), { max: 400 })));
+};
+function exerciseBlock(date, exId) {
+  const box = el('div', { class: 'ex' });
+  const draw = () => {
+    const sets = (D().setsByDate.get(date) || []).filter(s => s.exId === exId).sort((a, b) => a.setNo - b.setNo);
+    if (!sets.length) { box.remove(); return; }
+    const ex = S.exercises.get(exId), hist = (D().exSessions.get(exId) || []);
+    const prev = hist.filter(s => s.date < date).pop(), best = hist.filter(s => s.date !== date && isNum(s.e1rm)).sort((a, b) => b.e1rm - a.e1rm)[0];
+    const cur = sessionStats(sets);
+    const upd = async (s, k, val) => { s[k] = val; await saveSet(s); drawStats(); };
+    const stats = el('div', { class: 'small muted', style: 'margin-top:6px' });
+    const drawStats = () => { const c = sessionStats((D().setsByDate.get(date) || []).filter(s => s.exId === exId)); stats.textContent = c ? `Today: top set ${setTxt(c.top)} · est. 1RM ${fmt(c.e1rm, 1)} kg${prev && isNum(prev.e1rm) && isNum(c.e1rm) ? ` (${signed(c.e1rm - prev.e1rm, 1)} vs previous)` : ''} · volume ${fmt(c.volume)} kg · ${c.reps} reps` : 'Enter reps to see session stats.'; };
+    box.replaceChildren(
+      el('header', {}, el('div', {}, el('b', {}, ex?.name || '?'), ' ', el('span', { class: 'pill' }, ex?.muscle || ''),
+        el('div', { class: 'prev' }, prev ? `Previous (${fmtShort(prev.date)}): ${prev.sets.map(setTxt).join(', ')}` : 'First time logged', best ? ` · Best est. 1RM ${fmt(best.e1rm, 1)} kg (${fmtShort(best.date)})` : '')),
+        el('div', { class: 'row' }, el('button', { class: 'btn sm', onclick: () => { ui.exId = exId; go('progression'); } }, 'History'),
+          el('button', { class: 'btn sm danger', onclick: async () => { if (confirm(`Remove ${ex?.name} and its ${sets.length} set(s) from this day?`)) { for (const s of sets) await remove('sets', s.id); box.remove(); } } }, 'Remove'))),
+      el('div', { class: 'body' }, el('table', {}, el('thead', {}, el('tr', {}, ['Set', 'Reps', 'Weight (kg)', 'RIR', 'Technique notes', 'Last time', ''].map(h => el('th', {}, h)))),
+        el('tbody', {}, sets.map(s => { const pv = prev?.sets.find(p => p.setNo === s.setNo);
+          return el('tr', {}, el('td', {}, String(s.setNo)),
+            el('td', {}, el('input', { type: 'number', min: '0', step: '1', value: s.reps ?? '', 'data-f': 'reps', onchange: e => upd(s, 'reps', num(e.target.value)) })),
+            el('td', {}, el('input', { type: 'number', min: '0', step: '0.25', value: s.weight ?? '', onchange: e => upd(s, 'weight', num(e.target.value)) })),
+            el('td', {}, el('input', { type: 'number', min: '0', max: '10', step: '0.5', value: s.rir ?? '', onchange: e => upd(s, 'rir', num(e.target.value)) })),
+            el('td', {}, el('input', { type: 'text', class: 'wide', value: s.notes || '', onchange: e => upd(s, 'notes', e.target.value) })),
+            el('td', { class: 'muted small' }, pv ? setTxt(pv) : ''),
+            el('td', {}, el('button', { class: 'btn icon sm', title: 'Delete set', onclick: async () => { await remove('sets', s.id); const rest = (D().setsByDate.get(date) || []).filter(x => x.exId === exId).sort((a, b) => a.setNo - b.setNo); for (const [i, r] of rest.entries()) if (r.setNo !== i + 1) { r.setNo = i + 1; await save('sets', r); } draw(); } }, '✕'))); }))),
+        el('div', { class: 'row', style: 'margin-top:8px' }, el('button', { class: 'btn sm', onclick: async () => { const l = sets.at(-1); await saveSet({ date, exId, setNo: l.setNo + 1, reps: l.reps, weight: l.weight, rir: l.rir, notes: '' }); draw(); const ins = $$('input[data-f=reps]', box); ins.at(-1)?.select(); } }, '+ Set (copies last set)')), stats));
+    drawStats();
+  };
+  draw(); return box;
+}
+
+/* ===== 5. Exercise progression ===== */
+VIEWS.progression = v => {
+  const d = D(); const exs = [...S.exercises.values()].filter(e => (d.exSessions.get(e.id) || []).length);
+  v.append(header('Exercise Progression', 'Select an exercise to see every session. Values are shown as recorded; volume and estimated 1RM describe performance, not muscle growth.'));
+  if (!exs.length) { v.append(el('div', { class: 'card empty' }, 'No sets logged yet. Log a session in the Training Log.')); return; }
+  if (!ui.exId || !exs.some(e => e.id === ui.exId)) ui.exId = exs.sort((a, b) => d.exSessions.get(b.id).length - d.exSessions.get(a.id).length)[0].id;
+  const groups = {}; for (const e of exs) (groups[e.muscle || 'Other'] ||= []).push(e);
+  const sel = el('select', { style: 'font-size:15px;font-weight:600;min-width:260px', onchange: e => { ui.exId = +e.target.value; render(); } },
+    Object.keys(groups).sort().map(g => el('optgroup', { label: g }, groups[g].sort((a, b) => a.name.localeCompare(b.name)).map(e => el('option', { value: e.id, selected: e.id === ui.exId }, `${e.name} (${d.exSessions.get(e.id).length})`)))));
+  v.append(el('div', { class: 'card row' }, el('b', {}, 'Exercise'), sel));
+  const ss = d.exSessions.get(ui.exId), last = ss.at(-1), prev = ss.at(-2);
+  const bestE = ss.filter(s => isNum(s.e1rm)).sort((a, b) => b.e1rm - a.e1rm)[0];
+  const heavy = ss.slice().sort((a, b) => b.topWeight - a.topWeight || b.topReps - a.topReps)[0];
+  const mostReps = ss.slice().sort((a, b) => b.reps - a.reps)[0];
+  v.append(el('div', { class: 'kpis' },
+    kpi('Best est. 1RM', fmt(bestE?.e1rm, 1), 'kg', bestE ? fmtDate(bestE.date) : 'needs 1–12 rep sets'),
+    kpi('Heaviest top set', heavy ? setTxt(heavy.top) : '—', '', heavy ? fmtDate(heavy.date) : ''),
+    kpi('Last session', last ? setTxt(last.top) : '—', '', last ? `${fmtDate(last.date)} · ${last.nSets} sets` : ''),
+    kpi('Previous session', prev ? setTxt(prev.top) : '—', '', prev ? fmtDate(prev.date) : 'only one session'),
+    kpi('Est. 1RM vs previous', prev && isNum(last.e1rm) && isNum(prev.e1rm) ? signed(last.e1rm - prev.e1rm, 1) : '—', 'kg', prev && isNum(prev.e1rm) && isNum(last.e1rm) ? `${signed(pct(last.e1rm, prev.e1rm), 1)} %` : ''),
+    kpi('Since first session', ss.length > 1 && isNum(last.e1rm) && isNum(ss[0].e1rm) ? signed(last.e1rm - ss[0].e1rm, 1) : '—', 'kg e1RM', `${ss.length} sessions since ${fmtShort(ss[0].date)}`),
+    kpi('Most reps in a session', fmt(mostReps?.reps), 'reps', mostReps ? fmtDate(mostReps.date) : '')));
+  const P = k => ss.filter(s => isNum(s[k])).map(s => ({ x: dn(s.date), y: s[k] }));
+  v.append(el('div', { class: 'grid2' },
+    chartCard('Top-set weight', { unit: 'kg', series: [{ name: 'Top set weight', points: P('topWeight'), dots: true, digits: 1, unit: 'kg' }] }),
+    chartCard('Reps on top set', { unit: 'reps', zero: true, series: [{ name: 'Reps', points: P('topReps'), dots: true, unit: 'reps' }] }),
+    chartCard('Estimated 1RM (Epley, sets of 1–12 reps)', { unit: 'kg', series: [{ name: 'Best est. 1RM', points: P('e1rm'), dots: true, digits: 1, unit: 'kg' }] }),
+    chartCard('Session volume (sets × reps × kg)', { unit: 'kg', zero: true, series: [{ name: 'Volume', points: P('volume'), dots: true, unit: 'kg' }] })));
+  v.append(el('div', { class: 'card', style: 'margin-top:16px' }, el('h2', {}, 'Complete session history'),
+    tableEl(['Date', 'Sets (kg×reps @RIR)', 'Top set', { label: 'Est. 1RM', num: 1 }, { label: 'Δ e1RM', num: 1 }, { label: 'Volume kg', num: 1 }, { label: 'Reps', num: 1 }, 'Notes'],
+      ss.map((s, i) => ({ onclick: () => { ui.trDate = s.date; go('training'); }, cells: [fmtDate(s.date), s.sets.map(setTxt).join(', '), setTxt(s.top), fmt(s.e1rm, 1), i && isNum(s.e1rm) && isNum(ss[i - 1].e1rm) ? signed(s.e1rm - ss[i - 1].e1rm, 1) : '', fmt(s.volume), String(s.reps), s.sets.map(x => x.notes).filter(Boolean).join('; ')] })).reverse()),
+    el('div', { class: 'note' }, 'Est. 1RM = weight × (1 + reps/30) (Epley), shown only for sets of 1–12 reps; it is an estimate. Volume is a workload measure — higher volume does not by itself mean more muscle growth.')));
+};
+
+/* ===== 6. Progress photos ===== */
+VIEWS.photos = v => {
+  v.append(header('Progress Photos', 'Original files are stored unmodified (full resolution). Previews are generated separately.'));
+  // upload
+  const dateIn = el('input', { type: 'date', value: ui.upDate, onchange: e => { ui.upDate = e.target.value; } });
+  const noteIn = el('input', { type: 'text', placeholder: 'Optional note (lighting, time, pump…)', style: 'flex:1;min-width:200px' });
+  const otherIn = el('input', { type: 'text', placeholder: 'Other pose name', style: 'width:100%;margin-top:6px', onclick: e => e.stopPropagation() });
+  const slot = pose => {
+    const input = el('input', { type: 'file', accept: 'image/*,.heic,.heif', multiple: true, style: 'display:none', onchange: async e => { await addPhotos([...e.target.files], dateIn.value, pose === 'other' ? (otherIn.value || 'other') : pose, noteIn.value); render(); } });
+    const dz = el('div', { class: 'drop', onclick: () => input.click() }, el('b', {}, poseLabel(pose)), el('span', { class: 'small' }, 'Click or drop photo(s)'), pose === 'other' ? otherIn : '', input);
+    dz.addEventListener('dragover', e => { e.preventDefault(); dz.classList.add('over'); }); dz.addEventListener('dragleave', () => dz.classList.remove('over'));
+    dz.addEventListener('drop', async e => { e.preventDefault(); dz.classList.remove('over'); await addPhotos([...e.dataTransfer.files], dateIn.value, pose === 'other' ? (otherIn.value || 'other') : pose, noteIn.value); render(); });
+    return dz;
+  };
+  v.append(el('div', { class: 'card' }, el('h2', {}, 'Add photos'), el('div', { class: 'row', style: 'margin-bottom:10px' }, el('label', { class: 'f' }, 'Photo date', dateIn), el('label', { class: 'f', style: 'flex:1' }, 'Note', noteIn)),
+    el('div', { class: 'drops' }, slot('front'), slot('side'), slot('back'), slot('other')),
+    el('div', { class: 'note' }, 'iPhone: HEIC photos are stored but Chrome cannot display them. Set Settings → Camera → Formats → “Most Compatible” (JPEG) for progress photos.')));
+  v.append(compareCard());
+  // gallery
+  const all = [...S.photos.values()].sort((a, b) => b.date < a.date ? -1 : b.date > a.date ? 1 : POSES.indexOf(a.pose) - POSES.indexOf(b.pose));
+  const poses = [...new Set(all.map(p => p.pose))], months = [...new Set(all.map(p => monthKey(p.date)))];
+  const list = all.filter(p => (ui.galPose === 'all' || p.pose === ui.galPose) && (ui.galMonth === 'all' || monthKey(p.date) === ui.galMonth));
+  const gal = el('div', { class: 'card' }, el('div', { class: 'spread' }, el('h2', { style: 'margin:0' }, `Gallery (${list.length})`),
+    el('div', { class: 'row' }, el('select', { onchange: e => { ui.galPose = e.target.value; render(); } }, el('option', { value: 'all' }, 'All poses'), poses.map(p => el('option', { value: p, selected: ui.galPose === p }, poseLabel(p)))),
+      el('select', { onchange: e => { ui.galMonth = e.target.value; render(); } }, el('option', { value: 'all' }, 'All months'), months.map(m => el('option', { value: m, selected: ui.galMonth === m }, fmtMonth(m)))))));
+  if (!list.length) gal.append(el('div', { class: 'empty' }, 'No photos yet.'));
+  const byDate = new Map(); for (const p of list) { if (!byDate.has(p.date)) byDate.set(p.date, []); byDate.get(p.date).push(p); }
+  for (const [date, ps] of byDate) {
+    const w = D().wMap.get(isoWeek(date).key);
+    gal.append(el('div', { class: 'gal-group' }, el('h4', {}, fmtDate(date), el('span', { class: 'pill' }, isoWeek(date).key), el('span', { class: 'pill' }, fmtMonth(monthKey(date))), w && isNum(w.weight) ? el('span', { class: 'muted small' }, `week avg ${fmt(w.weight, 1)} kg`) : ''),
+      el('div', { class: 'thumbs' }, ps.map(p => el('div', { class: 'thumb', onclick: () => openViewer(p.id, list) }, thumbUrl(p) ? el('img', { src: thumbUrl(p), alt: p.pose, loading: 'lazy' }) : el('div', { class: 'noimg' }, p.missing ? 'File missing (restore photos)' : 'No preview (format not supported by browser)'),
+        el('div', { class: 'cap' }, el('span', {}, poseLabel(p.pose)), p.sample ? el('span', { class: 'pill demo' }, 'demo') : el('span', { class: 'muted' }, p.w ? `${p.w}×${p.h}` : '')))))));
+  }
+  v.append(gal);
+};
+function openViewer(id, list) {
+  const lb = $('#lightbox'); let idx = list.findIndex(p => p.id === id);
+  const show = () => {
+    const p = list[idx]; lb.innerHTML = ''; if (!p) { lb.classList.remove('on'); return; }
+    const img = el('img', { src: fullUrl(p) || '', alt: '' }), stage = el('div', { class: 'stage' }, img);
+    const z = new ZoomPane(stage, [img]);
+    const close = () => { lb.classList.remove('on'); document.removeEventListener('keydown', key); };
+    const key = e => { if (e.key === 'Escape') close(); if (e.key === 'ArrowRight' && idx < list.length - 1) { idx++; show(); } if (e.key === 'ArrowLeft' && idx > 0) { idx--; show(); } if (e.key === '+' || e.key === '=') z.zoomBy(1.4); if (e.key === '-') z.zoomBy(1 / 1.4); };
+    document.removeEventListener('keydown', lb._key || (() => { })); lb._key = key; document.addEventListener('keydown', key);
+    const dIn = el('input', { type: 'date', value: p.date }), pIn = el('input', { type: 'text', value: p.pose, list: 'poselist', style: 'width:90px' });
+    lb.append(el('div', { class: 'bar' },
+      el('b', {}, `${poseLabel(p.pose)} · ${fmtDate(p.date)}`), el('span', { style: 'opacity:.7' }, `${isoWeek(p.date).key} · ${p.w ? p.w + '×' + p.h + ' px · ' : ''}${p.size ? (p.size / 1048576).toFixed(1) + ' MB' : ''} ${p.note ? '· ' + p.note : ''}`),
+      el('span', { style: 'flex:1' }),
+      el('button', { class: 'btn', onclick: () => z.zoomBy(1 / 1.4) }, '−'), el('button', { class: 'btn', onclick: () => z.zoomBy(1.4) }, '+'),
+      el('button', { class: 'btn', onclick: () => z.reset() }, 'Fit'), el('button', { class: 'btn', onclick: () => z.actual() }, '1:1'),
+      el('button', { class: 'btn', onclick: () => lb.requestFullscreen?.() }, 'Full screen'),
+      el('button', { class: 'btn', disabled: idx <= 0, onclick: () => { idx--; show(); } }, '‹ Prev'), el('button', { class: 'btn', disabled: idx >= list.length - 1, onclick: () => { idx++; show(); } }, 'Next ›'),
+      el('button', { class: 'btn', onclick: close }, 'Close ✕')),
+      stage,
+      el('div', { class: 'bar' }, el('span', { style: 'opacity:.7' }, 'Scroll/pinch to zoom · drag to pan · double-click to zoom · ← → to browse'), el('span', { style: 'flex:1' }),
+        'Date', dIn, 'Pose', pIn, el('button', { class: 'btn', onclick: async () => { p.date = dIn.value || p.date; p.pose = pIn.value.trim().toLowerCase() || p.pose; if (p.sample) p.sample = false; await save('photos', p); toast('Photo updated'); show(); } }, 'Save changes'),
+        p.blob ? el('button', { class: 'btn', onclick: () => download(p.blob, photoPath(p).split('/').pop()) }, 'Download original') : '',
+        el('button', { class: 'btn', style: 'color:#ff8a80', onclick: async () => { if (!confirm('Delete this photo permanently from the app? (Copies already in your backup folder are not deleted.)')) return; await remove('photos', p.id); await remove('thumbs', p.id, true); list.splice(idx, 1); if (idx >= list.length) idx--; if (!list.length) { close(); render(); } else show(); } }, 'Delete')));
+    lb.classList.add('on');
+  };
+  if (!$('#poselist')) document.body.append(el('datalist', { id: 'poselist' }, ['front', 'side', 'back'].map(p => el('option', { value: p }))));
+  show();
+}
+function compareCard() {
+  const card = el('div', { class: 'card', id: 'cmpCard' });
+  const poses = [...new Set([...S.photos.values()].filter(p => p.blob).map(p => p.pose))];
+  if (!poses.length) { card.append(el('h2', {}, 'Compare'), el('p', { class: 'muted' }, 'Add photos from at least two dates to compare them.')); return card; }
+  if (!poses.includes(ui.cmpPose)) ui.cmpPose = poses[0];
+  const ofPose = [...S.photos.values()].filter(p => p.pose === ui.cmpPose && p.blob).sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : a.id - b.id);
+  if (!ofPose.find(p => p.id === ui.cmpA)) ui.cmpA = ofPose[0]?.id; if (!ofPose.find(p => p.id === ui.cmpB)) ui.cmpB = ofPose.at(-1)?.id;
+  const label = p => `${fmtShort(p.date)} · ${isoWeek(p.date).key}${ofPose.filter(q => q.date === p.date).length > 1 ? ' #' + p.id : ''}`;
+  const pick = (k) => el('select', { onchange: e => { ui[k] = +e.target.value; render(); } }, ofPose.map(p => el('option', { value: p.id, selected: ui[k] === p.id }, label(p))));
+  const quick = (txt, fa) => el('button', { class: 'btn sm', onclick: () => { const r = fa(); if (r) { [ui.cmpA, ui.cmpB] = r; render(); } } }, txt);
+  const nearest = target => ofPose.reduce((b, p) => Math.abs(dn(p.date) - dn(target)) < Math.abs(dn(b.date) - dn(target)) ? p : b, ofPose[0]);
+  const A = S.photos.get(ui.cmpA), B = S.photos.get(ui.cmpB);
+  const modeSeg = el('div', { class: 'seg' }, [['side', 'Side by side'], ['slider', 'Slider'], ['flip', 'Before / after']].map(([k, l]) => el('button', { class: ui.cmpMode === k ? 'on' : '', onclick: () => { ui.cmpMode = k; render(); } }, l)));
+  card.append(el('div', { class: 'spread' }, el('h2', { style: 'margin:0' }, 'Compare two dates'), modeSeg),
+    el('div', { class: 'row', style: 'margin-bottom:10px' },
+      el('label', { class: 'f' }, 'Pose', el('select', { onchange: e => { ui.cmpPose = e.target.value; ui.cmpA = ui.cmpB = null; render(); } }, poses.map(p => el('option', { value: p, selected: p === ui.cmpPose }, poseLabel(p))))),
+      el('label', { class: 'f' }, 'Before (A)', pick('cmpA')), el('label', { class: 'f' }, 'After (B)', pick('cmpB')),
+      el('div', { class: 'row', style: 'align-self:flex-end' }, quick('First vs latest', () => [ofPose[0].id, ofPose.at(-1).id]), quick('Previous vs latest', () => ofPose.length > 1 && [ofPose.at(-2).id, ofPose.at(-1).id]),
+        quick('4 weeks ago vs latest', () => [nearest(addDays(ofPose.at(-1).date, -28)).id, ofPose.at(-1).id]), quick('8 weeks ago vs latest', () => [nearest(addDays(ofPose.at(-1).date, -56)).id, ofPose.at(-1).id]))));
+  if (!A || !B) return card;
+  const wA = D().wMap.get(isoWeek(A.date).key)?.weight, wB = D().wMap.get(isoWeek(B.date).key)?.weight;
+  const info = `${Math.abs(dn(B.date) - dn(A.date))} days apart (${fmt(Math.abs(dn(B.date) - dn(A.date)) / 7, 1)} weeks)` + (isNum(wA) && isNum(wB) ? ` · weekly avg bodyweight ${fmt(wA, 1)} → ${fmt(wB, 1)} kg (${signed(wB - wA, 1)} kg)` : '');
+  const H = 'height:min(72vh,780px)';
+  const wrap = el('div', { id: 'cmpWrap' }); let panes = [];
+  const lab = (p, t, r) => el('div', { class: 'lbl' + (r ? ' r' : '') }, `${t}: ${fmtShort(p.date)}`);
+  if (ui.cmpMode === 'side') {
+    const iA = el('img', { src: fullUrl(A) }), iB = el('img', { src: fullUrl(B) });
+    const sA = el('div', { class: 'stage', style: H }, iA, lab(A, 'A')), sB = el('div', { class: 'stage', style: H }, iB, lab(B, 'B'));
+    const zA = new ZoomPane(sA, [iA], st => ui.cmpSync && zB.set(st)), zB = new ZoomPane(sB, [iB], st => ui.cmpSync && zA.set(st)); panes = [zA, zB];
+    wrap.append(el('div', { class: 'cmpgrid' }, sA, sB));
+  } else if (ui.cmpMode === 'slider') {
+    const iA = el('img', { src: fullUrl(A) }), iB = el('img', { src: fullUrl(B) });
+    const layB = el('div', { class: 'layer' }, iB), handle = el('div', { class: 'handle' });
+    const stage = el('div', { class: 'stage', style: H }, el('div', { class: 'layer' }, iA), layB, handle, lab(A, 'A'), lab(B, 'B', 1));
+    let pos = 50; const setPos = p => { pos = Math.max(0, Math.min(100, p)); layB.style.clipPath = `inset(0 0 0 ${pos}%)`; handle.style.left = pos + '%'; }; setPos(50);
+    handle.addEventListener('pointerdown', e => { e.stopPropagation(); handle.setPointerCapture(e.pointerId); handle._d = true; });
+    handle.addEventListener('pointermove', e => { if (!handle._d) return; const r = stage.getBoundingClientRect(); setPos((e.clientX - r.left) / r.width * 100); });
+    handle.addEventListener('pointerup', () => { handle._d = false; });
+    panes = [new ZoomPane(stage, [iA, iB])]; wrap.append(stage);
+  } else {
+    const iA = el('img', { src: fullUrl(A) }), iB = el('img', { src: fullUrl(B) }); let showB = false;
+    const tag = el('div', { class: 'lbl' }), stage = el('div', { class: 'stage', style: H }, iA, iB, tag);
+    const upd = () => { iB.style.visibility = showB ? 'visible' : 'hidden'; tag.textContent = showB ? `B (after): ${fmtShort(B.date)}` : `A (before): ${fmtShort(A.date)}`; }; upd();
+    panes = [new ZoomPane(stage, [iA, iB])];
+    const flip = el('button', { class: 'btn primary', onclick: () => { showB = !showB; upd(); } }, 'Flip A ⇄ B (space)');
+    const key = e => { if (e.code === 'Space' && document.body.contains(stage) && !/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) { e.preventDefault(); showB = !showB; upd(); } else if (!document.body.contains(stage)) document.removeEventListener('keydown', key); };
+    document.addEventListener('keydown', key);
+    wrap.append(stage); card._flip = flip;
+  }
+  card.append(el('div', { class: 'row', style: 'margin-bottom:8px' },
+    el('button', { class: 'btn sm', onclick: () => panes.forEach(p => p.zoomBy(1 / 1.4)) }, '−'), el('button', { class: 'btn sm', onclick: () => panes.forEach(p => p.zoomBy(1.4)) }, '+'),
+    el('button', { class: 'btn sm', onclick: () => panes.forEach(p => p.reset()) }, 'Fit'),
+    el('button', { class: 'btn sm', onclick: () => panes.forEach(p => p.actual()) }, '1:1'),
+    el('button', { class: 'btn sm', onclick: () => wrap.requestFullscreen?.() }, 'Full screen'),
+    ui.cmpMode === 'side' ? el('label', { class: 'row small' }, el('input', { type: 'checkbox', checked: ui.cmpSync, onchange: e => { ui.cmpSync = e.target.checked; } }), 'Sync zoom & pan') : '',
+    card._flip || '', el('span', { class: 'muted small' }, info)), wrap,
+    el('p', { class: 'muted small' }, 'Both photos are fitted to the same frame, so they are shown at matching size and position. Scroll or pinch to zoom, drag to pan; in Slider mode drag the white handle.'));
+  return card;
+}
+
+/* ===== 7. Weekly reports ===== */
+const CMP_METRICS = [['weight', 'Avg bodyweight', 'kg', 2], ['kcal', 'Avg calories', 'kcal', 0], ['protein', 'Avg protein', 'g', 0], ['carbs', 'Avg carbohydrates', 'g', 0], ['fat', 'Avg fat', 'g', 0], ['steps', 'Avg steps', '', 0], ['cardioMin', 'Total cardio', 'min', 0], ['sessions', 'Training sessions', '', 0], ['sleep', 'Avg sleep', 'h', 1], ['days', 'Days with data', '', 0]];
+const NO_PCT = new Set(['sessions', 'days', 'sleep']);
+function compareTable(a, b, la, lb) {
+  return tableEl(['Metric', { label: la, num: 1 }, { label: lb, num: 1 }, { label: 'Change', num: 1 }, { label: '%', num: 1 }],
+    CMP_METRICS.map(([k, l, u, dg]) => { const x = a?.[k], y = b?.[k], dd = isNum(x) && isNum(y) ? x - y : null;
+      return [l + (u ? ` (${u})` : ''), fmt(x, dg), fmt(y, dg), signed(dd, dg || (k === 'weight' ? 2 : 0)), NO_PCT.has(k) ? '' : (isNum(pct(x, y)) ? signed(pct(x, y), 1) + ' %' : '—')]; }), { max: 600 });
+}
+VIEWS.weekly = v => {
+  const d = D(); v.append(header('Weekly Reports', 'ISO weeks (Monday–Sunday). Every average uses only the days on which that value was recorded.'));
+  if (!d.weekly.length) { v.append(el('div', { class: 'card empty' }, 'No data yet.')); return; }
+  const keys = d.weekly.map(w => w.key).reverse();
+  if (!ui.week || !d.wMap.has(ui.week)) ui.week = keys[0];
+  const w = d.wMap.get(ui.week), p = w.prev;
+  const sel = el('select', { onchange: e => { ui.week = e.target.value; render(); } }, keys.map(k => { const x = d.wMap.get(k); return el('option', { value: k, selected: k === ui.week }, `${k} · ${fmtShort(x.start)} – ${fmtShort(x.end)}`); }));
+  // 4-week trend
+  const four = []; for (let i = 3; i >= 0; i--) { const k = isoWeek(addDays(w.start, -7 * i)).key; four.push(d.wMap.get(k) || { key: k, start: isoWeek(addDays(w.start, -7 * i)).start, missing: true }); }
+  const fourRows = rowsInRange(four[0].start, w.end), sl = slope(fourRows.filter(r => isNum(r.weight)).map(r => ({ x: dn(r.date), y: r.weight })));
+  v.append(el('div', { class: 'card row' }, el('b', {}, 'Week'), sel, el('span', { class: 'muted small' }, `${w.days} day(s) with data`)));
+  v.append(el('div', { class: 'grid2' },
+    el('div', { class: 'card' }, el('h2', {}, 'This week vs previous week'), p ? compareTable(w, p, w.key, p.key) : el('p', { class: 'muted' }, 'No data for the previous calendar week, so no comparison is possible.')),
+    el('div', { class: 'card' }, el('h2', {}, 'Last 4 weeks'),
+      tableEl(['Week', { label: 'Avg kg', num: 1 }, { label: 'Δ kg', num: 1 }, { label: 'kcal', num: 1 }, { label: 'Protein', num: 1 }, { label: 'Steps', num: 1 }, { label: 'Sessions', num: 1 }, { label: 'Days', num: 1 }],
+        four.map(x => x.missing ? [x.key, '—', '—', '—', '—', '—', '—', '0'] : [x.key, fmt(x.weight, 2), x.prev && isNum(x.weight) && isNum(x.prev.weight) ? signed(x.weight - x.prev.weight, 2) : '—', fmt(x.kcal), fmt(x.protein), fmt(x.steps), String(x.sessions), String(x.days)])),
+      el('div', { class: 'note' }, isNum(sl) ? `Bodyweight trend over these 4 weeks: ${signed(sl * 7, 2)} kg/week (least-squares fit of ${fourRows.filter(r => isNum(r.weight)).length} weigh-ins).` : 'Not enough weigh-ins for a 4-week trend.'))));
+  v.append(chartCard('Weekly average bodyweight', { unit: 'kg', xLabel: x => `Week of ${fmtDate(fromDn(x))}`, series: [{ name: 'Weekly avg', points: d.weekly.filter(x => isNum(x.weight)).map(x => ({ x: dn(x.start), y: x.weight })), dots: true, digits: 2, unit: 'kg' }] }));
+  v.append(el('div', { class: 'card' }, el('h2', {}, 'Weekly history'),
+    tableEl(['Week', 'Dates', { label: 'Days', num: 1 }, { label: 'Avg kg (n)', num: 1 }, { label: 'Δ kg', num: 1 }, { label: 'kcal', num: 1 }, { label: 'P', num: 1 }, { label: 'C', num: 1 }, { label: 'F', num: 1 }, { label: 'Steps', num: 1 }, { label: 'Cardio min', num: 1 }, { label: 'Sessions', num: 1 }, { label: 'Sleep h', num: 1 }],
+      d.weekly.slice().reverse().map(x => ({ onclick: () => { ui.week = x.key; render(); scrollTo(0, 0); }, cells: [x.key, `${fmtShort(x.start)} – ${fmtShort(x.end)}`, String(x.days), isNum(x.weight) ? `${fmt(x.weight, 2)} (${x.weightN})` : '—', x.prev && isNum(x.weight) && isNum(x.prev.weight) ? signed(x.weight - x.prev.weight, 2) : '—', fmt(x.kcal), fmt(x.protein), fmt(x.carbs), fmt(x.fat), fmt(x.steps), fmt(x.cardioMin), String(x.sessions), fmt(x.sleep, 1)] })), { max: 600 })));
+};
+
+/* ===== 8. Monthly analysis ===== */
+const M_METRICS = { weight: ['Avg bodyweight', 'kg', 2], kcal: ['Avg calories', 'kcal', 0], protein: ['Avg protein', 'g', 0], carbs: ['Avg carbs', 'g', 0], fat: ['Avg fat', 'g', 0], fiber: ['Avg fiber', 'g', 0], steps: ['Avg steps', '', 0], cardioMin: ['Total cardio', 'min', 0], cardioSessions: ['Cardio sessions', '', 0], sessions: ['Training sessions', '', 0], sleep: ['Avg sleep', 'h', 1] };
+VIEWS.monthly = v => {
+  const d = D(); v.append(header('Monthly & Long-term Analysis', 'Calendar-month averages from recorded days only.'));
+  if (!d.monthly.length) { v.append(el('div', { class: 'card empty' }, 'No data yet.')); return; }
+  const [ml, mu, md] = M_METRICS[ui.mMetric];
+  const sel = el('select', { onchange: e => { ui.mMetric = e.target.value; render(); } }, Object.entries(M_METRICS).map(([k, [l]]) => el('option', { value: k, selected: k === ui.mMetric }, l)));
+  const dailyKey = ['weight', 'kcal', 'protein', 'carbs', 'fat', 'fiber', 'steps', 'sleep'].includes(ui.mMetric) ? ui.mMetric : ui.mMetric === 'cardioMin' ? 'cardioMin' : null;
+  const series = [{ name: `Monthly ${ml.toLowerCase()}`, color: '--s2', points: d.monthly.filter(m => isNum(m[ui.mMetric])).map(m => ({ x: dn(m.key + '-15'), y: m[ui.mMetric] })), dots: true, digits: md, unit: mu }];
+  if (dailyKey && ui.mMetric !== 'cardioMin') series.unshift({ name: 'Daily values', points: pts(d.rows, dailyKey), width: 1, alpha: .35, digits: md, unit: mu, maxGap: 4 });
+  v.append(chartCard(`Historical progression — ${ml}${mu ? ` (${mu})` : ''}`, { unit: mu, zero: ['sessions', 'cardioSessions', 'cardioMin'].includes(ui.mMetric), height: 280, series, xLabel: x => fmtDate(fromDn(x)) }, sel));
+  v.append(el('div', { class: 'card' }, el('h2', {}, 'Monthly averages'),
+    tableEl(['Month', { label: 'Days', num: 1 }, { label: 'Avg kg (n)', num: 1 }, { label: 'Δ kg', num: 1 }, { label: 'kcal', num: 1 }, { label: 'Protein', num: 1 }, { label: 'Carbs', num: 1 }, { label: 'Fat', num: 1 }, { label: 'Steps', num: 1 }, { label: 'Cardio min', num: 1 }, { label: 'Cardio sess.', num: 1 }, { label: 'Training sess.', num: 1 }, { label: 'Sleep h', num: 1 }],
+      d.monthly.slice().reverse().map(m => [fmtMonth(m.key), String(m.days), isNum(m.weight) ? `${fmt(m.weight, 2)} (${m.weightN})` : '—', m.prev && isNum(m.weight) && isNum(m.prev.weight) ? signed(m.weight - m.prev.weight, 2) : '—', fmt(m.kcal), fmt(m.protein), fmt(m.carbs), fmt(m.fat), fmt(m.steps), fmt(m.cardioMin), String(m.cardioSessions), String(m.sessions), fmt(m.sleep, 1)]))));
+  // training progression by month
+  const exRows = [];
+  for (const [id, ss] of d.exSessions) {
+    const byM = new Map(); for (const s of ss) if (isNum(s.e1rm)) byM.set(monthKey(s.date), Math.max(byM.get(monthKey(s.date)) ?? 0, s.e1rm));
+    const ms = [...byM.keys()].sort(); if (!ms.length) continue;
+    const a = byM.get(ms[0]), b = byM.get(ms.at(-1));
+    exRows.push({ onclick: () => { ui.exId = id; go('progression'); }, cells: [exName(id), S.exercises.get(id)?.muscle || '', String(ss.length), fmtMonth(ms[0]), fmt(a, 1), fmtMonth(ms.at(-1)), fmt(b, 1), ms.length > 1 ? signed(b - a, 1) : '—', ms.length > 1 ? signed(pct(b, a), 1) + ' %' : '—'] });
+  }
+  v.append(el('div', { class: 'card' }, el('h2', {}, 'Training performance progression (best est. 1RM per month)'),
+    exRows.length ? tableEl(['Exercise', 'Muscle', { label: 'Sessions', num: 1 }, 'First month', { label: 'e1RM', num: 1 }, 'Latest month', { label: 'e1RM', num: 1 }, { label: 'Change kg', num: 1 }, { label: 'Change %', num: 1 }], exRows) : el('p', { class: 'muted' }, 'No sets logged.')));
+  // photo timeline
+  const photos = [...S.photos.values()].filter(p => S.thumbs.get(p.id));
+  const months = [...new Set(photos.map(p => monthKey(p.date)))].sort(), poses = [...new Set(photos.map(p => p.pose))].sort((a, b) => (POSES.indexOf(a) + 9) % 9 - (POSES.indexOf(b) + 9) % 9);
+  const firstOf = (m, pose) => photos.filter(p => monthKey(p.date) === m && p.pose === pose).sort((a, b) => a.date < b.date ? -1 : 1)[0];
+  v.append(el('div', { class: 'card' }, el('h2', {}, 'Monthly photo timeline (first photo of each month)'),
+    months.length ? el('div', { class: 'tbl' }, el('table', { class: 'timeline' }, el('thead', {}, el('tr', {}, el('th', {}, 'Pose'), months.map(m => el('th', {}, fmtMonth(m))))),
+      el('tbody', {}, poses.map(pose => el('tr', {}, el('td', {}, poseLabel(pose)), months.map(m => { const p = firstOf(m, pose); return el('td', {}, p ? [el('img', { src: thumbUrl(p), onclick: () => { ui.cmpPose = pose; ui.cmpB = p.id; go('photos'); } }), el('div', { class: 'small muted' }, fmtShort(p.date))] : '—'); })))))) : el('p', { class: 'muted' }, 'No photos yet.'),
+    months.length ? el('p', { class: 'muted small' }, 'Click a photo to open it as “After (B)” in the comparison tool.') : ''));
+};
+
+/* ===== 9. Historical database & data management ===== */
+VIEWS.database = v => {
+  const d = D(); v.append(header('Historical Database', 'All records. Nothing is ever overwritten by adding new dates; one record per date prevents duplicates.'));
+  const tabs = [['daily', `Daily records (${d.rows.length})`], ['sets', `Sets (${S.sets.size})`], ['meals', `Meal items (${[...S.meals.values()].reduce((a, m) => a + m.items.length, 0)})`], ['photos', `Photos (${S.photos.size})`], ['manage', 'Data management & backup']];
+  v.append(el('div', { class: 'tabs2' }, tabs.map(([k, l]) => el('button', { class: ui.dbTab === k ? 'on' : '', onclick: () => { ui.dbTab = k; render(); } }, l))));
+  const demo = r => r.sample ? el('span', { class: 'pill demo' }, 'demo') : '';
+  if (ui.dbTab === 'daily') {
+    v.append(el('div', { class: 'card' }, el('div', { class: 'row', style: 'margin-bottom:10px' }, el('button', { class: 'btn sm', onclick: () => exportCSV('daily') }, 'Export CSV'), el('span', { class: 'muted small' }, 'Click a row to open and correct it. Nutrition comes from the meal log when meals exist for that date.')),
+      tableEl(['Date', { label: 'kg', num: 1 }, { label: 'kcal', num: 1 }, { label: 'P', num: 1 }, { label: 'C', num: 1 }, { label: 'F', num: 1 }, { label: 'Fib', num: 1 }, 'Source', { label: 'Steps', num: 1 }, { label: 'Cardio', num: 1 }, { label: 'Sleep', num: 1 }, 'Training', { label: 'Sets', num: 1 }, 'Notes', '', ''],
+        d.rows.slice().reverse().map(r => ({ cells: [el('a', { href: '#daily', onclick: () => { ui.dailyDate = r.date; } }, fmtDate(r.date)), fmt(r.weight, 1), fmt(r.kcal), fmt(r.protein), fmt(r.carbs), fmt(r.fat), fmt(r.fiber), r.nutriSource, fmt(r.steps), fmt(r.cardioMin), fmt(r.sleep, 1), r.trained === true ? (r.trainType || 'yes') : r.trained === false ? 'rest' : '—', r.nSets ? String(r.nSets) : '', r.notes.slice(0, 40), demo(r),
+          S.days.has(r.date) ? el('button', { class: 'btn icon sm', title: 'Delete daily entry', onclick: async () => { if (confirm(`Delete the daily entry for ${fmtDate(r.date)}? (Meals and sets for that date are kept.)`)) { await remove('days', r.date); render(); } } }, '✕') : ''] })), { max: 640 })));
+  } else if (ui.dbTab === 'sets') {
+    const t = tableSets(); const all = t.rows.slice().reverse(); const lim = ui.setLim || 500;
+    v.append(el('div', { class: 'card' }, el('div', { class: 'row', style: 'margin-bottom:10px' }, el('button', { class: 'btn sm', onclick: () => exportCSV('sets') }, 'Export CSV')),
+      tableEl(t.cols.slice(0, -1).map((c, i) => ({ label: c, num: i >= 3 && i <= 8 })), all.slice(0, lim).map(r => [fmtDate(r[0].d), ...r.slice(1, -1).map(x => x == null ? '' : typeof x === 'number' ? fmt(x, x % 1 ? 1 : 0) : x)]), { max: 640 }),
+      all.length > lim ? el('button', { class: 'btn sm', style: 'margin-top:8px', onclick: () => { ui.setLim = lim + 1000; render(); } }, `Show more (${all.length - lim} remaining)`) : ''));
+  } else if (ui.dbTab === 'meals') {
+    const t = tableMeals();
+    v.append(el('div', { class: 'card' }, el('div', { class: 'row', style: 'margin-bottom:10px' }, el('button', { class: 'btn sm', onclick: () => exportCSV('meals') }, 'Export CSV')),
+      tableEl(['Date', 'Meal', 'Food', { label: 'g', num: 1 }, { label: 'kcal', num: 1 }, { label: 'P', num: 1 }, { label: 'C', num: 1 }, { label: 'F', num: 1 }, { label: 'Fib', num: 1 }], t.rows.slice().reverse().slice(0, 2000).map(r => [el('a', { href: '#nutrition', onclick: () => { ui.nutDate = r[0].d; } }, fmtDate(r[0].d)), `Meal ${r[1]}`, r[2], fmt(r[3]), fmt(r[4]), fmt(r[5], 1), fmt(r[6], 1), fmt(r[7], 1), fmt(r[8], 1)]), { max: 640 })));
+  } else if (ui.dbTab === 'photos') {
+    v.append(el('div', { class: 'card' }, tableEl(['Date', 'Week', 'Pose', 'File (in backup folder)', 'Original name', 'Size', 'Resolution', 'Note', ''],
+      [...S.photos.values()].sort((a, b) => a.date < b.date ? 1 : -1).map(p => [fmtDate(p.date), isoWeek(p.date).key, poseLabel(p.pose), photoPath(p), p.name || '', p.size ? (p.size / 1048576).toFixed(2) + ' MB' : '', p.w ? `${p.w}×${p.h}` : '', p.note || '', p.missing ? el('span', { class: 'pill' }, 'file missing') : demo(p)]), { max: 640 })));
+  } else manageView(v);
+};
+function manageView(v) {
+  const m = S.meta.get('dir'), lastB = S.meta.get('lastBackup')?.v, lastS = S.meta.get('lastSync')?.v;
+  const fileIn = el('input', { type: 'file', accept: '.zip,.json', style: 'display:none', onchange: e => e.target.files[0] && restoreFromFile(e.target.files[0]) });
+  const storage = el('span', { class: 'muted small' });
+  navigator.storage?.estimate?.().then(async e => { const p = await navigator.storage.persisted?.(); storage.textContent = `Browser storage used: ${(e.usage / 1048576).toFixed(1)} MB · persistent storage: ${p ? 'granted ✓' : 'not granted'}`; });
+  v.append(el('div', { class: 'grid2' },
+    Cloud.card(),
+    el('div', { class: 'card' }, el('h2', {}, 'Automatic backup folder (Mac, Chrome/Edge only)'),
+      el('p', {}, 'Pick a folder (e.g. Documents/PhysiqueLog or a OneDrive/Google Drive folder). The app then keeps it up to date automatically:'),
+      el('ul', { class: 'small' }, el('li', {}, el('b', {}, 'physique-log-data.json'), ' — all records'), el('li', {}, el('b', {}, 'history/'), ' — one dated snapshot per day'), el('li', {}, el('b', {}, 'photos/YYYY/'), ' — every original photo, named date_pose_id (never resized)')),
+      el('div', { class: 'row' }, el('button', { class: 'btn primary', onclick: connectFolder }, m ? 'Change folder' : 'Choose backup folder'),
+        m && !dirOK ? el('button', { class: 'btn', onclick: reconnectFolder }, 'Reconnect') : '', dirOK ? el('button', { class: 'btn', onclick: () => syncFolder().then(() => toast('Synced')) }, 'Sync now') : ''),
+      el('p', { class: 'small muted' }, m ? `Folder: ${m.name} · ${dirOK ? 'connected' : 'needs reconnect (browser asks once per session)'}${lastS ? ' · last sync ' + new Date(lastS).toLocaleString() : ''}` : 'Not set up. Requires Chrome or Edge.'),
+      el('button', { class: 'btn sm', onclick: restoreFromFolder }, 'Restore from a backup folder…')),
+    el('div', { class: 'card' }, el('h2', {}, 'Manual backup & restore'),
+      el('div', { class: 'row' }, el('button', { class: 'btn primary', onclick: backupZip }, 'Download full backup (.zip, includes original photos)'), el('button', { class: 'btn', onclick: backupJSON }, 'Data only (.json)')),
+      el('p', { class: 'small muted' }, lastB ? `Last manual backup: ${new Date(lastB).toLocaleString()}` : 'No manual backup yet.'),
+      el('div', { class: 'row' }, el('button', { class: 'btn', onclick: () => fileIn.click() }, 'Restore from backup file…'), fileIn),
+      el('p', { class: 'small muted' }, 'Restore replaces the current data. A data-only restore keeps photos already in the app.'), storage),
+    el('div', { class: 'card' }, el('h2', {}, 'Export for Excel / Google Sheets'),
+      el('div', { class: 'row' }, el('button', { class: 'btn primary', onclick: exportXlsx }, 'Export Excel workbook (.xlsx)')),
+      el('p', { class: 'small muted' }, 'Sheets: Daily, Weekly, Monthly (live AVERAGEIFS/SUMIFS formulas over the Daily sheet, blanks ignored), Exercise sessions, Sets, Meal items, Food library, Photos. Opens in Excel, Google Sheets, Numbers and LibreOffice.'),
+      el('div', { class: 'row' }, ['daily', 'weekly', 'monthly', 'sets', 'meals'].map(k => el('button', { class: 'btn sm', onclick: () => exportCSV(k) }, `CSV: ${k}`)))),
+    el('div', { class: 'card' }, el('h2', {}, 'Demo data'),
+      el('p', {}, hasSample() ? 'Demo data is loaded. Every demo record is flagged “demo” and is removed with one click; your own records are untouched.' : 'No demo data loaded.'),
+      el('div', { class: 'row' }, el('button', { class: 'btn', onclick: loadDemo }, hasSample() ? 'Reload demo data' : 'Load demo data'), hasSample() ? el('button', { class: 'btn danger', onclick: () => removeSample() }, 'Remove demo data') : ''))));
+}
+
+/* =====================================================================
+   Cloud sync between devices (added). Uses a hidden app-data folder in
+   the user's own Google Drive (scope drive.appdata: the app can see only
+   its own files). Browser token flow with a public Client ID; no secret.
+   - Records carry _u (last-modified ms). Merge = newest edit per record.
+   - Deletions are kept as tombstones so they propagate.
+   - Photos: metadata in the data file; each original file uploaded
+     separately as pl-photo-<id> and downloaded on other devices.
+   ===================================================================== */
+const Cloud = (() => {
+  const CFG = window.PHYSIQUE_CONFIG || window.STUDYDASH_CONFIG || {};
+  const SCOPE = 'https://www.googleapis.com/auth/drive.appdata';
+  const DATA_FILE = 'physiquelog-data.json';
+  const PHOTO_PREFIX = 'pl-photo-';
+  const TK = 'pl:token', CONN = 'pl:connected', DIRTY = 'pl:dirty', SM = 'pl:syncmeta';
+  const TOMB_TTL = 400 * 864e5;
+  let token = null, exp = 0, busy = null, pushTimer = null, status = '', lastOk = 0, lastErr = '';
+  const sm = (() => { try { return JSON.parse(localStorage.getItem(SM)) || {}; } catch { return {}; } })();
+  const saveSm = () => localStorage.setItem(SM, JSON.stringify(sm));
+  try { const t = JSON.parse(localStorage.getItem(TK)); if (t && t.exp > Date.now() + 60000) { token = t.token; exp = t.exp; } } catch { }
+
+  const configured = () => !!CFG.googleClientId;
+  const valid = () => !!token && exp > Date.now() + 60000;
+  const everConnected = () => localStorage.getItem(CONN) === '1';
+  function store(t, e) { token = t; exp = Date.now() + (Number(e) || 3600) * 1000; localStorage.setItem(TK, JSON.stringify({ token, exp })); localStorage.setItem(CONN, '1'); }
+  function clearTok() { token = null; exp = 0; localStorage.removeItem(TK); }
+
+  /* ---- auth ---- */
+  function consumeRedirect() {
+    if (!location.hash.includes('access_token=')) return false;
+    const p = new URLSearchParams(location.hash.slice(1)), want = localStorage.getItem('pl:oauthstate');
+    history.replaceState(null, '', location.pathname + location.search);
+    if (!want || p.get('state') !== want) return false;
+    localStorage.removeItem('pl:oauthstate'); store(p.get('access_token'), p.get('expires_in')); return true;
+  }
+  function authMode() { return localStorage.getItem('pl:authmode') || 'popup'; }
+  function connect() {
+    if (!configured()) { alert('Cloud sync is not configured: put your Google OAuth Client ID in config.js (see README).'); return Promise.resolve(); }
+    if (authMode() === 'redirect') {
+      const st = Math.random().toString(36).slice(2); localStorage.setItem('pl:oauthstate', st);
+      location.href = 'https://accounts.google.com/o/oauth2/v2/auth?' + new URLSearchParams({ client_id: CFG.googleClientId, redirect_uri: location.origin + location.pathname, response_type: 'token', scope: SCOPE, include_granted_scopes: 'true', state: st, prompt: everConnected() ? 'select_account' : 'consent' });
+      return new Promise(() => { });
+    }
+    return new Promise(res => {
+      if (!window.google?.accounts?.oauth2) { toast('Google sign-in is still loading — try again in a moment'); return res(); }
+      google.accounts.oauth2.initTokenClient({
+        client_id: CFG.googleClientId, scope: SCOPE, include_granted_scopes: true,
+        callback: r => { if (r.error) { toast('Sign-in cancelled'); return res(); } store(r.access_token, r.expires_in); toast('Connected — syncing…'); res(sync({ force: true, manual: true })); },
+        error_callback: e => { toast(/popup/.test(e?.type || '') ? 'Popup blocked — set sign-in method to "Redirect" below' : 'Sign-in cancelled', 4500); res(); }
+      }).requestAccessToken({ prompt: everConnected() ? '' : 'consent' });
+    });
+  }
+  function disconnect() {
+    if (!confirm('Disconnect cloud sync on this device? Your data stays here; other devices keep their copy.')) return;
+    const t = token; clearTok(); localStorage.removeItem(CONN);
+    if (t && window.google?.accounts?.oauth2) google.accounts.oauth2.revoke(t, () => { });
+    render();
+  }
+
+  async function g(url, opts = {}) {
+    if (!valid()) throw Object.assign(new Error('Not signed in'), { auth: true });
+    const r = await fetch(url, { ...opts, headers: { Authorization: 'Bearer ' + token, ...(opts.headers || {}) } });
+    if (r.status === 401) { clearTok(); throw Object.assign(new Error('Session expired'), { auth: true }); }
+    if (!r.ok) { let m = r.status + ''; try { const j = await r.json(); m = j.error?.message || m; } catch { } throw Object.assign(new Error(m), { status: r.status }); }
+    return r;
+  }
+  const gj = async (u, o) => { const r = await g(u, o); return r.status === 204 ? null : r.json(); };
+
+  /* ---- Drive files ---- */
+  async function listFiles(q) {
+    const out = []; let pageToken = '';
+    do {
+      const p = new URLSearchParams({ spaces: 'appDataFolder', q, fields: 'nextPageToken,files(id,name,version,size)', pageSize: '1000' });
+      if (pageToken) p.set('pageToken', pageToken);
+      const r = await gj('https://www.googleapis.com/drive/v3/files?' + p); out.push(...(r.files || [])); pageToken = r.nextPageToken || '';
+    } while (pageToken);
+    return out;
+  }
+  async function createFile(name, body, type) {
+    const b = 'pl' + Math.random().toString(36).slice(2);
+    const meta = JSON.stringify({ name, parents: ['appDataFolder'], mimeType: type });
+    const payload = new Blob([`--${b}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${meta}\r\n--${b}\r\nContent-Type: ${type}\r\n\r\n`, body, `\r\n--${b}--`]);
+    return gj('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,version', { method: 'POST', headers: { 'Content-Type': 'multipart/related; boundary=' + b }, body: payload });
+  }
+  async function uploadLarge(name, blob) { // resumable: works for any photo size
+    const type = blob.type || 'application/octet-stream';
+    const r = await g('https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id', {
+      method: 'POST', headers: { 'Content-Type': 'application/json; charset=UTF-8', 'X-Upload-Content-Type': type, 'X-Upload-Content-Length': String(blob.size) },
+      body: JSON.stringify({ name, parents: ['appDataFolder'], mimeType: type })
+    });
+    const loc = r.headers.get('Location');
+    if (!loc) throw new Error('Upload session not created');
+    const up = await fetch(loc, { method: 'PUT', headers: { 'Content-Type': type }, body: blob });
+    if (!up.ok) throw new Error('Photo upload failed (' + up.status + ')');
+    return up.json();
+  }
+
+  /* ---- snapshot & merge (pure) ---- */
+  const tKey = (s, k) => s + '|' + JSON.stringify(k);
+  const recU = r => r._u || r.updated || r.added || 0;
+  const tombs = () => ({ ...(S.meta.get('sync:tombs')?.v || {}) });
+  function strip(s, r) { const o = { ...r }; if (s === 'photos') { delete o.blob; delete o.missing; } return o; }
+  function snapshot() {
+    const stores = {};
+    for (const s of DATA_STORES) stores[s] = [...S[s].values()].filter(r => !r.sample).map(r => strip(s, r));
+    return { app: 'Physique Log', sync: 1, stores, tombs: tombs() };
+  }
+  function merge(a, b) {
+    const now = Date.now(), t = { ...(a.tombs || {}) };
+    for (const [k, v] of Object.entries(b?.tombs || {})) t[k] = Math.max(t[k] || 0, v);
+    for (const [k, v] of Object.entries(t)) if (now - v > TOMB_TTL) delete t[k];
+    const stores = {};
+    for (const s of DATA_STORES) {
+      const m = new Map();
+      for (const src of [a.stores?.[s] || [], b?.stores?.[s] || []]) for (const r of src) {
+        const k = r[KEY[s]], cur = m.get(k);
+        if (!cur || recU(r) > recU(cur) || (recU(r) === recU(cur) && JSON.stringify(r) > JSON.stringify(cur))) m.set(k, r);
+      }
+      stores[s] = [...m.values()].filter(r => !(t[tKey(s, r[KEY[s]])] > recU(r)));
+    }
+    return { app: 'Physique Log', sync: 1, stores, tombs: t };
+  }
+  function canon(x) { // order-independent comparison
+    const o = { tombs: Object.keys(x.tombs || {}).sort().map(k => [k, x.tombs[k]]), stores: {} };
+    for (const s of DATA_STORES) o.stores[s] = (x.stores?.[s] || []).map(r => JSON.stringify(Object.keys(r).sort().map(k => [k, r[k]]))).sort();
+    return JSON.stringify(o);
+  }
+
+  /* ---- apply remote result to local DB without re-stamping ---- */
+  async function apply(merged) {
+    let n = 0;
+    const t = merged.tombs;
+    for (const s of DATA_STORES) {
+      const keep = new Set();
+      for (const r of merged.stores[s]) {
+        const k = r[KEY[s]]; keep.add(k);
+        const local = S[s].get(k);
+        if (local && !local.sample && canon({ stores: { [s]: [strip(s, local)] } }) === canon({ stores: { [s]: [r] } })) continue;
+        const rec = { ...r };
+        if (s === 'photos') { rec.blob = local?.blob || null; rec.missing = !rec.blob; }
+        await tx(s, 'readwrite', st => st.put(rec)); S[s].set(k, rec); n++;
+      }
+      for (const [k, r] of [...S[s]]) {
+        if (keep.has(k) || r.sample) continue;
+        if (t[tKey(s, k)] > recU(r)) { await tx(s, 'readwrite', st => st.delete(k)); S[s].delete(k); if (s === 'photos') { await tx('thumbs', 'readwrite', st => st.delete(k)); S.thumbs.delete(k); } n++; }
+      }
+    }
+    await tx('meta', 'readwrite', st => st.put({ k: 'sync:tombs', v: t })); S.meta.set('sync:tombs', { k: 'sync:tombs', v: t });
+    if (n) { version++; scheduleSync(); safeRender(); }
+    return n;
+  }
+  let pendingRender = false;
+  function safeRender() { // don't wipe a field the user is typing in
+    const a = document.activeElement;
+    if (a && $('#view')?.contains(a) && /INPUT|TEXTAREA|SELECT/.test(a.tagName)) { if (!pendingRender) { pendingRender = true; a.addEventListener('blur', () => { pendingRender = false; setTimeout(render, 50); }, { once: true }); } return; }
+    render();
+  }
+
+  /* ---- photos ---- */
+  async function syncPhotos() {
+    const local = [...S.photos.values()].filter(p => !p.sample);
+    const needUp = local.filter(p => p.blob && !sm.up?.[p.id]);
+    const needDown = local.filter(p => !p.blob);
+    const deadTombs = Object.keys(tombs()).filter(k => k.startsWith('photos|')).map(k => JSON.parse(k.slice(7)));
+    if (!needUp.length && !needDown.length && !deadTombs.some(id => sm.up?.[id])) return;
+    const files = await listFiles(`name contains '${PHOTO_PREFIX}' and trashed = false`);
+    const byName = new Map(files.map(f => [f.name, f]));
+    sm.up = sm.up || {};
+    let up = 0, down = 0;
+    for (const p of needUp) {
+      const name = PHOTO_PREFIX + p.id;
+      if (!byName.has(name)) { setStatus(`Uploading photo ${++up}/${needUp.length}…`); await uploadLarge(name, p.blob); }
+      sm.up[p.id] = 1; saveSm();
+    }
+    for (const p of needDown) {
+      const f = byName.get(PHOTO_PREFIX + p.id); if (!f) continue;
+      setStatus(`Downloading photo ${++down}/${needDown.length}…`);
+      let blob = await (await g(`https://www.googleapis.com/drive/v3/files/${f.id}?alt=media`)).blob();
+      if (p.type && blob.type !== p.type) blob = new Blob([blob], { type: p.type });
+      const rec = { ...p, blob, missing: false };
+      await tx('photos', 'readwrite', st => st.put(rec)); S.photos.set(p.id, rec);
+      sm.up[p.id] = 1; saveSm();
+      await makeThumb(rec);
+    }
+    for (const id of deadTombs) {
+      const f = byName.get(PHOTO_PREFIX + id);
+      if (f) { try { await g(`https://www.googleapis.com/drive/v3/files/${f.id}`, { method: 'DELETE' }); } catch { } }
+      if (sm.up[id]) { delete sm.up[id]; saveSm(); }
+    }
+    if (down) { version++; safeRender(); }
+  }
+
+  /* ---- main sync ---- */
+  function setStatus(s) { status = s; paint(); }
+  async function findData() {
+    if (sm.fileId) return sm.fileId;
+    const f = (await listFiles(`name = '${DATA_FILE}'`))[0];
+    if (f) { sm.fileId = f.id; saveSm(); }
+    return f?.id || null;
+  }
+  function sync(opts = {}) {
+    if (!valid() || !navigator.onLine) { paint(); return Promise.resolve(); }
+    if (busy) return busy.then(() => opts.manual || opts.force ? sync(opts) : null);
+    busy = (async () => {
+      setStatus('Syncing…');
+      try {
+        let id = await findData(), remote = null, info = null;
+        if (id) {
+          try { info = await gj(`https://www.googleapis.com/drive/v3/files/${id}?fields=version`); }
+          catch (e) { if (e.status === 404) { sm.fileId = null; saveSm(); id = null; } else throw e; }
+        }
+        const dirty = localStorage.getItem(DIRTY) === '1';
+        if (id && (opts.force || info.version !== sm.version || dirty)) {
+          remote = await (await g(`https://www.googleapis.com/drive/v3/files/${id}?alt=media`)).json();
+          if (remote?.app !== 'Physique Log') remote = null;
+        }
+        if (id && !remote && !dirty && info?.version === sm.version) { await syncPhotos(); lastOk = Date.now(); lastErr = ''; return; }
+        const merged = merge(snapshot(), remote);
+        localStorage.removeItem(DIRTY);
+        const changedLocal = await apply(merged);
+        const body = JSON.stringify(merged);
+        if (!id) { const r = await createFile(DATA_FILE, body, 'application/json'); sm.fileId = r.id; sm.version = r.version; }
+        else if (!remote || canon(merged) !== canon(remote)) {
+          const r = await gj(`https://www.googleapis.com/upload/drive/v3/files/${id}?uploadType=media&fields=version`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body });
+          sm.version = r.version;
+        } else sm.version = info.version;
+        saveSm();
+        await syncPhotos();
+        lastOk = Date.now(); lastErr = '';
+        if (opts.manual) toast(changedLocal ? `Synced · ${changedLocal} change(s) from other devices` : 'Synced');
+      } catch (e) {
+        if (!e.auth) { localStorage.setItem(DIRTY, '1'); console.error(e); }
+        lastErr = e.auth ? 'auth' : e.message;
+        if (opts.manual && !e.auth) toast('Sync failed: ' + e.message, 4500);
+      } finally { busy = null; status = ''; paint(); updateBanners(); if (current === 'database' && ui.dbTab === 'manage') safeRender(); }
+    })();
+    return busy;
+  }
+
+  /* ---- hooks called by the app ---- */
+  function onLocalChange() { localStorage.setItem(DIRTY, '1'); clearTimeout(pushTimer); pushTimer = setTimeout(() => sync(), 1500); }
+  function recordDeletes(store, keys) {
+    const t = tombs(), now = Date.now();
+    for (const k of keys) t[tKey(store, k)] = now;
+    S.meta.set('sync:tombs', { k: 'sync:tombs', v: t });
+    return tx('meta', 'readwrite', st => st.put({ k: 'sync:tombs', v: t }));
+  }
+
+  /* ---- UI ---- */
+  function label() {
+    if (!configured()) return '';
+    if (!navigator.onLine) return 'Offline · saved on device';
+    if (status) return status;
+    if (valid() && lastErr) return 'Sync issue';
+    if (valid()) return lastOk ? 'Synced ' + new Date(lastOk).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'Connected';
+    if (everConnected()) return 'Sync paused — reconnect';
+    return '';
+  }
+  function paint() {
+    const c = $('#cloudChip'); if (!c) return;
+    const l = label(); c.textContent = l ? '☁︎ ' + l : ''; c.style.display = l ? '' : 'none';
+    c.dataset.state = !valid() && everConnected() ? 'warn' : status ? 'busy' : lastErr ? 'warn' : 'ok';
+  }
+  function banner() {
+    if (configured() && everConnected() && !valid() && navigator.onLine)
+      return el('div', { class: 'banner' }, el('b', {}, 'Cloud sync paused.'), 'Google sessions last about an hour. Your data is safe on this device.', el('button', { class: 'btn sm primary', onclick: connect }, 'Reconnect'));
+    return null;
+  }
+  function card() {
+    const mode = authMode();
+    return el('div', { class: 'card' }, el('h2', {}, 'Sync between devices (iPhone ↔ Mac)'),
+      !configured() ? el('p', { class: 'small muted' }, 'Not configured. Put your Google OAuth Client ID in config.js — the same one as StudyDash works. See README.')
+        : el('div', {},
+          el('p', {}, valid() ? `Connected · ${label()}` : everConnected() ? 'Paused (session expired).' : 'Keeps all records and original photos in sync through a hidden app folder in your own Google Drive. Only this app can see that folder.'),
+          lastErr && lastErr !== 'auth' ? el('p', { class: 'small', style: 'color:var(--bad)' }, 'Last error: ' + lastErr) : '',
+          el('div', { class: 'row' },
+            valid() ? el('button', { class: 'btn primary', onclick: () => sync({ force: true, manual: true }) }, 'Sync now') : el('button', { class: 'btn primary', onclick: connect }, everConnected() ? 'Reconnect' : 'Connect Google Drive'),
+            valid() ? el('button', { class: 'btn danger', onclick: disconnect }, 'Disconnect') : ''),
+          el('label', { class: 'f', style: 'margin-top:10px;max-width:340px' }, 'Sign-in method',
+            el('select', { onchange: e => { localStorage.setItem('pl:authmode', e.target.value); toast('Saved'); } },
+              el('option', { value: 'popup', selected: mode === 'popup' }, 'Popup (default)'),
+              el('option', { value: 'redirect', selected: mode === 'redirect' }, 'Redirect (if popup fails in the iPhone app)'))),
+          el('p', { class: 'small muted' }, 'Syncs automatically after every change, when the app opens, and every 30 s while open. Newest edit of each record wins; deletions sync too.')));
+  }
+
+  function init() {
+    const redirected = consumeRedirect();
+    $('#cloudChip')?.addEventListener('click', () => { ui.dbTab = 'manage'; if (location.hash === '#database') render(); });
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') sync(); });
+    addEventListener('online', () => { paint(); sync(); });
+    addEventListener('offline', paint);
+    setInterval(() => { if (document.visibilityState === 'visible') sync(); }, 30000);
+    paint();
+    if (valid()) sync({ force: true, manual: redirected });
+  }
+  return { init, sync, connect, onLocalChange, recordDeletes, card, banner, paint, valid, merge, snapshot, canon };
+})();
+
+/* ---------------- start ---------------- */
+async function start() {
+  try { idb = await openDB(); await loadAll(); }
+  catch (e) { document.body.innerHTML = `<div style="padding:40px;font:16px system-ui">Could not open the local database: ${xesc(e.message)}.<br>Open the app in Safari, Chrome or Edge (not a private window).</div>`; return; }
+  navigator.storage?.persist?.();
+  await initFolder();
+  version++; render();
+  Cloud.init();
+  if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => { });
+}
+document.addEventListener('keydown', e => {
+  if (e.altKey && current === 'daily' && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { ui.dailyDate = addDays(ui.dailyDate, e.key === 'ArrowLeft' ? -1 : 1); render(); }
+});
+window.PL = { Cloud, nextId, save, remove, addPhotos, S, D, summarize, isoWeek, exportData, tableWeekly, tableMonthly, tableDaily, makeZip, unzip, restoreData, loadDemo, removeSample, itemMacros, totalsOf, e1rm, saveDay, saveMeal, ui, render, makeXlsx };
+start();
+</script>
+</body>
+</html>
