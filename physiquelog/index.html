@@ -78,7 +78,7 @@ h3{font-size:13px;margin:0 0 8px;color:var(--text-2);text-transform:uppercase;le
 .seg button.on{background:var(--accent);color:#fff}
 input[type=text],input[type=number],input[type=date],input:not([type]),select,textarea{background:var(--surface);border:1px solid var(--border-strong);border-radius:7px;padding:6px 8px;min-width:0}
 input:focus,select:focus,textarea:focus{outline:2px solid var(--accent);outline-offset:-1px;border-color:var(--accent)}
-input[type=number]{font-variant-numeric:tabular-nums}
+input[type=number],input[data-num]{font-variant-numeric:tabular-nums}
 input:disabled{background:var(--surface-2);color:var(--text-2)}
 label.f{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--text-2)}
 label.f input,label.f select{font-size:14px;color:var(--text)}
@@ -242,6 +242,8 @@ body{padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-ri
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 function el(tag, attrs, ...kids) {
+  // Number fields as decimal text fields: iOS keypads in comma locales can't type a dot into type=number.
+  if (tag === 'input' && attrs?.type === 'number') { const int = attrs.step != null && Number.isInteger(+attrs.step) && +attrs.step >= 1; attrs = { ...attrs, type: 'text', inputmode: int ? 'numeric' : 'decimal', autocomplete: 'off', enterkeyhint: 'done' }; delete attrs.step; delete attrs.min; delete attrs.max; attrs['data-num'] = '1'; }
   const e = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs || {})) {
     if (v == null || v === false) continue;
@@ -276,7 +278,8 @@ const fmtDate = (s, o = { weekday: 'short', day: 'numeric', month: 'short', year
 const fmtShort = s => fmtDate(s, { day: 'numeric', month: 'short', year: '2-digit' });
 const fmtMonth = k => new Date(Date.UTC(+k.slice(0, 4), +k.slice(5, 7) - 1, 1)).toLocaleDateString(undefined, { month: 'short', year: 'numeric', timeZone: 'UTC' });
 const isNum = v => typeof v === 'number' && isFinite(v);
-const num = v => (v === '' || v == null || !isFinite(+v)) ? null : +v;
+// Accepts both '64.3' and '64,3' (iPhones with Dutch/German formatting type a comma).
+const num = v => { if (typeof v === 'string') v = v.trim().replace(/\s/g, '').replace(',', '.'); return (v === '' || v == null || !isFinite(+v)) ? null : +v; };
 const mean = a => { const v = a.filter(isNum); return v.length ? v.reduce((x, y) => x + y, 0) / v.length : null; };
 const sum = a => { const v = a.filter(isNum); return v.length ? v.reduce((x, y) => x + y, 0) : null; };
 const fmt = (v, d = 0) => isNum(v) ? v.toLocaleString(undefined, { minimumFractionDigits: d, maximumFractionDigits: d }) : '—';
