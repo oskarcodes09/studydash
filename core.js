@@ -17,7 +17,9 @@
         weekStartsOn: 1, // Monday
         // Detection rules, not data. Editable in Settings.
         keywords: ['study', 'studie', 'studeren', 'leren', 'lernen', 'revision', 'huiswerk', 'homework', '#study'],
-        calendars: {},       // calendarId -> { name, color, sync, allStudy }
+        workKeywords: ['work', 'werk', 'werken', 'shift', 'dienst', 'job', 'arbeit'],
+        hourlyRate: 0,       // optional, for estimated gross earnings
+        calendars: {},       // calendarId -> { name, color, sync, category: 'auto'|'study'|'work'|'personal' }
         autoCreateSubjects: false,
         writeBack: false,    // allow explicit "mark done in Google Calendar"
         authMode: 'popup',   // 'popup' | 'redirect'
@@ -163,17 +165,29 @@
     }
     return best;
   }
-  function isStudyEvent(state, ev) {
+  const CATEGORIES = ['study', 'work', 'personal'];
+  /**
+   * Category of a calendar event, checked in order:
+   * 1. manual override on the event  2. calendar-wide category  3. all-day events -> 'allday' (not counted as hours)
+   * 4. study keyword  5. work keyword  6. title matches a subject  7. otherwise 'personal'.
+   * Returns 'ignore' when the user excluded the event.
+   */
+  function eventCategory(state, ev) {
     const m = state.eventMeta[ev.key];
-    if (m && m.studyOverride === 'study') return true;
-    if (m && m.studyOverride === 'notstudy') return false;
-    const cal = state.settings.calendars[ev.calendarId];
-    if (cal && cal.allStudy) return true;
-    if (ev.allDay) return false;
+    if (m && m.category) return m.category;
+    if (m && m.studyOverride === 'study') return 'study';            // legacy override
+    const cal = state.settings.calendars[ev.calendarId] || {};
+    const legacyNot = m && m.studyOverride === 'notstudy';
+    const calCat = cal.category || (cal.allStudy ? 'study' : 'auto');
+    if (calCat !== 'auto' && !(legacyNot && calCat === 'study')) return calCat;
+    if (ev.allDay) return 'allday';
     const text = ev.summary + ' ' + (ev.description || '');
-    if ((state.settings.keywords || []).some(k => containsWord(text, k))) return true;
-    return !!matchSubject(state, ev.summary);
+    if (!legacyNot && (state.settings.keywords || []).some(k => containsWord(text, k))) return 'study';
+    if ((state.settings.workKeywords || []).some(k => containsWord(text, k))) return 'work';
+    if (!legacyNot && matchSubject(state, ev.summary)) return 'study';
+    return 'personal';
   }
+  function isStudyEvent(state, ev) { return eventCategory(state, ev) === 'study'; }
   function subjectIdForEvent(state, ev) {
     const m = state.eventMeta[ev.key];
     if (m && m.subjectId && state.subjects[m.subjectId] && !state.subjects[m.subjectId].deleted) return m.subjectId;
@@ -229,6 +243,25 @@
       });
     }
     return out.sort((a, b) => a.start - b.start);
+  }
+  /** All active, synced events overlapping [from,to) with their category (for agenda / calendar views). */
+  function agenda(state, from, to) {
+    return Object.values(state.calEvents).filter(ev => ev.status === 'active' && calendarSynced(state, ev.calendarId) && ev.end > from && ev.start < to)
+      .map(ev => {
+        const m = state.eventMeta[ev.key] || {};
+        return { key: ev.key, title: ev.summary, start: ev.start, end: ev.end, allDay: ev.allDay, category: eventCategory(state, ev),
+          subjectId: subjectIdForEvent(state, ev), completed: !!m.completed, notes: m.notes || '', htmlLink: ev.htmlLink, calendarId: ev.calendarId };
+      }).filter(e => e.category !== 'ignore').sort((a, b) => (b.allDay - a.allDay) || (a.start - b.start));
+  }
+  /** Scheduled hours of a category in [from,to) from the calendar (all-day and ignored events excluded). */
+  function scheduledMs(state, from, to, category) {
+    let ms = 0;
+    for (const ev of Object.values(state.calEvents)) {
+      if (ev.status !== 'active' || ev.allDay || !calendarSynced(state, ev.calendarId)) continue;
+      if (eventCategory(state, ev) !== category) continue;
+      ms += overlap(ev.start, ev.end, from, to);
+    }
+    return ms;
   }
   function nonStudyEvents(state, from, to) {
     return Object.values(state.calEvents).filter(ev =>
@@ -318,6 +351,7 @@
   const api = {
     DAY, COLLECTIONS, PALETTE, TOPIC_STATUSES, uid, emptyState, normalize, mergeState, mergeMap,
     startOfDay, addDays, startOfWeek, startOfMonth, overlap, daysUntil,
+    CATEGORIES, eventCategory, agenda, scheduledMs,
     eventKey, parseGEvent, reconcileCalendar, containsWord, matchSubject, isStudyEvent, subjectIdForEvent,
     guessSubjectName, autoCreateSubjects, calendarSynced, liveSubjects,
     studyBlocks, nonStudyEvents, manualTasks, liveSessions, weekTasks, actualMs, plannedMs, efficiency, bySubject,

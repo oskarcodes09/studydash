@@ -180,7 +180,7 @@
     for (const c of list.items || []) {
       const prev = cals[c.id];
       const name = c.summaryOverride || c.summary || c.id;
-      if (!prev) { cals[c.id] = { name, color: c.backgroundColor || '#818cf8', sync: !!c.primary, allStudy: false, primary: !!c.primary }; changed = true; }
+      if (!prev) { cals[c.id] = { name, color: c.backgroundColor || '#818cf8', sync: !!c.primary, category: 'auto', primary: !!c.primary }; changed = true; }
       else if (prev.name !== name || prev.color !== c.backgroundColor) { cals[c.id] = Object.assign({}, prev, { name, color: c.backgroundColor || prev.color }); changed = true; }
     }
     if (changed) setSettings({ calendars: cals });
@@ -333,7 +333,7 @@
   }, 1000);
 
   /* ================= Rendering ================= */
-  const TITLES = { home: 'Dashboard', calendar: 'Calendar', tasks: 'Tasks', subjects: 'Subjects', exams: 'Exams', analytics: 'Analytics' };
+  const TITLES = { home: 'ORBIT', calendar: 'CALENDAR', tasks: 'TASKS', subjects: 'SUBJECTS', exams: 'EXAMS', analytics: 'ANALYTICS' };
   let lastView = null;
   function render() {
     const v = $('#view');
@@ -380,125 +380,153 @@
   function taskItem(t) {
     const col = subjColor(t.subjectId);
     const overdue = !t.completed && t.due && t.due < C.startOfDay(T());
-    const label = { assignment: 'Assignment', revision: 'Revision', other: 'Task' }[t.kind] || 'Task';
+    const label = { assignment: 'ASSIGNMENT', revision: 'REVISION', work: 'WORK', personal: 'PERSONAL', other: 'TASK' }[t.kind] || 'TASK';
     return `<div class="item ${t.completed ? 'done' : ''}" data-action="open-task" data-id="${esc(t.id)}">
       <span class="bar" style="background:${esc(col)}"></span>
       <button class="check ${t.completed ? 'on' : ''}" data-action="toggle-task" data-id="${esc(t.id)}" aria-label="Complete">${ICON.check}</button>
       <div class="grow"><div class="title">${esc(t.title)}</div>
-      <div class="sub"><span class="pill ${t.kind === 'revision' ? 'indigo' : t.kind === 'assignment' ? 'teal' : ''}">${label}</span>${t.subjectId ? esc(subjName(t.subjectId)) : ''}${t.due ? ' · due ' + esc(fmtDate(t.due)) : ''}${overdue ? ' <span class="pill danger">overdue</span>' : ''}</div></div>
+      <div class="sub"><span class="tag" style="--tc:${t.kind === 'work' ? CAT.work.color : t.kind === 'personal' ? CAT.personal.color : CAT.study.color}">${label}</span>${t.subjectId ? esc(subjName(t.subjectId)) : ''}${t.due ? ' · due ' + esc(fmtDate(t.due)) : ''}${overdue ? ' <span class="pill danger">overdue</span>' : ''}</div></div>
     </div>`;
   }
-  function ring(pct) {
-    const r = 46, c = 2 * Math.PI * r, off = c * (1 - Math.min(1, pct));
-    return `<div class="ring"><svg viewBox="0 0 108 108"><defs><linearGradient id="ringGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#818cf8"/><stop offset="1" stop-color="#2dd4bf"/></linearGradient></defs>
-      <circle class="track" cx="54" cy="54" r="${r}"/><circle class="bar" cx="54" cy="54" r="${r}" stroke-dasharray="${c}" stroke-dashoffset="${off}"/></svg></div>`;
+  /* ---- categories & terminal helpers ---- */
+  const CAT = {
+    study: { label: 'STUDY', color: 'var(--c-study)' }, work: { label: 'WORK', color: 'var(--c-work)' },
+    personal: { label: 'PERSONAL', color: 'var(--c-personal)' }, allday: { label: 'ALL DAY', color: 'var(--faint)' }
+  };
+  const num2 = ms => (ms / H).toFixed(1);
+  function delta(cur, prev, goodUp) {
+    const d = (cur - prev) / H;
+    if (Math.abs(d) < 0.05) return `<span class="d0">─ 0.0</span>`;
+    const cls = goodUp == null ? 'dn' : (d > 0) === goodUp ? 'up' : 'down';
+    return `<span class="${cls}">${d > 0 ? '▲ +' : '▼ −'}${Math.abs(d).toFixed(1)}</span>`;
   }
+  function tag(cat) { const c = CAT[cat] || CAT.personal; return `<span class="tag" style="--tc:${c.color}">${c.label}</span>`; }
+  function agendaRow(e, opts) {
+    opts = opts || {};
+    const when = e.allDay ? 'ALL DAY' : (opts.showDate ? fmtDate(e.start, { weekday: 'short', day: '2-digit', month: 'short' }).toUpperCase() + ' ' : '') + fmtTime(e.start) + '–' + fmtTime(e.end);
+    if (e.category === 'study') {
+      const b = { key: e.key, title: e.title, subjectId: e.subjectId, start: e.start, end: e.end, plannedMs: e.end - e.start, completed: e.completed, notes: e.notes };
+      return blockItem(b, opts);
+    }
+    return `<div class="item arow" data-action="open-event" data-key="${esc(e.key)}"><span class="bar" style="background:${CAT[e.category].color}"></span>
+      <span class="when">${esc(when)}</span><div class="grow"><div class="title">${esc(e.title)}</div><div class="sub">${tag(e.category)}${e.allDay ? '' : ' ' + fmtDur(e.end - e.start)}</div></div></div>`;
+  }
+  function weekNo(t) { const d = new Date(t); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() + 3 - (d.getDay() + 6) % 7); const w1 = new Date(d.getFullYear(), 0, 4); return 1 + Math.round(((d - w1) / C.DAY - 3 + (w1.getDay() + 6) % 7) / 7); }
+  const eur = v => '€ ' + v.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
   const VIEWS = {};
 
   /* ----- Dashboard ----- */
   VIEWS.home = function () {
-    const now = T(), wStart = ws(now), wEnd = C.addDays(wStart, 7), dStart = C.startOfDay(now), dEnd = C.addDays(dStart, 1);
-    const actW = C.actualMs(state, wStart, wEnd), planW = C.plannedMs(state, wStart, wEnd);
-    const actD = C.actualMs(state, dStart, dEnd), planD = C.plannedMs(state, dStart, dEnd);
-    const target = (state.settings.weeklyTargetHours || 0) * H;
+    const now = T(), wStart = ws(now), wEnd = C.addDays(wStart, 7), pStart = C.addDays(wStart, -7), dStart = C.startOfDay(now), dEnd = C.addDays(dStart, 1);
+    const actW = C.actualMs(state, wStart, wEnd), actP = C.actualMs(state, pStart, wStart);
+    const planW = C.plannedMs(state, wStart, wEnd), planP = C.plannedMs(state, pStart, wStart);
+    const workW = C.scheduledMs(state, wStart, wEnd, 'work'), workP = C.scheduledMs(state, pStart, wStart, 'work');
+    const persW = C.scheduledMs(state, wStart, wEnd, 'personal'), persP = C.scheduledMs(state, pStart, wStart, 'personal');
+    const target = (state.settings.weeklyTargetHours || 0) * H, rate = +state.settings.hourlyRate || 0;
     const eff = C.efficiency(state, wStart, wEnd, now);
     const wt = C.weekTasks(state, wStart, now);
     const exam = C.upcomingExams(state, now)[0];
-    const upcoming = C.studyBlocks(state).filter(b => b.end > now && !b.removed).slice(0, 5);
     const subs = subjects();
     let h = '';
 
     if (!Auth.configured()) {
-      h += `<div class="card"><div class="card-t" style="margin-bottom:8px">Google Calendar not configured</div><div class="muted small">Add your OAuth Client ID to <code>config.js</code> to enable calendar import and iPhone ↔ Mac sync. Everything else works now and is saved on this device.</div><div class="btns"><button class="btn sm" data-action="setup-help">How to set up</button></div></div>`;
+      h += `<div class="card"><div class="card-t">CALENDAR NOT CONFIGURED</div><div class="muted small" style="margin-top:6px">Add your OAuth Client ID to <code>config.js</code> to enable calendar import and device sync.</div><div class="btns"><button class="btn sm" data-action="setup-help">Setup guide</button></div></div>`;
     } else if (!Auth.valid() && !Auth.everConnected()) {
-      h += `<div class="card hero"><div class="card-t" style="margin-bottom:6px;color:#dfe2ff">Get started</div><div style="font-weight:650;margin-bottom:4px">Connect Google Calendar</div><div class="small" style="color:#cfd3ff">Imports your study blocks and syncs your dashboard between iPhone and Mac via your own Google Drive (hidden app folder).</div><div class="btns"><button class="btn primary" data-action="connect">${ICON.cal} Connect Google</button></div></div>`;
+      h += `<div class="card"><div class="card-t">GET STARTED</div><div style="margin:6px 0 2px">Connect Google Calendar</div><div class="small muted">Imports study, work and personal events and syncs between iPhone and Mac via a hidden folder in your own Google Drive.</div><div class="btns"><button class="btn primary" data-action="connect">${ICON.cal} Connect Google</button></div></div>`;
     }
 
-    h += `<div class="card hero"><div class="ring-wrap">${ring(target ? actW / target : 0)}
-      <div class="grow"><div class="card-t" style="color:#cfd3ff">This week · actual</div>
-      <div class="big">${fmtH(actW)} <small>${target ? '/ ' + fmtH(target) : ''}</small></div>
-      <div class="small" style="color:#cfd3ff;margin-top:4px">${target ? Math.round(actW / target * 100) + '% of weekly target' : '<a href="#" data-action="set-target">Set a weekly target</a>'}</div>
-      <div class="small" style="color:#aeb3e6;margin-top:2px">Planned in calendar: ${fmtH(planW)}</div></div></div></div>`;
+    h += `<div class="tickerline"><span>WK ${weekNo(now)}</span><span>${esc(fmtDate(now, { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' }).toUpperCase())}</span><span class="grow"></span><span class="faint">${fmtTime(now)}</span></div>`;
 
+    // Ledger
+    h += `<div class="card ledger"><div class="card-h"><div class="card-t">WEEKLY LEDGER</div><span class="faint small">HOURS · vs LAST WEEK</span></div>
+      <table><thead><tr><th>CATEGORY</th><th class="r">THIS WK</th><th class="r">LAST WK</th><th class="r">Δ</th></tr></thead><tbody>
+      <tr><td>${tag('study')} <span class="faint">ACT</span></td><td class="r b">${num2(actW)}</td><td class="r faint">${num2(actP)}</td><td class="r">${delta(actW, actP, true)}</td></tr>
+      <tr><td>${tag('study')} <span class="faint">PLAN</span></td><td class="r">${num2(planW)}</td><td class="r faint">${num2(planP)}</td><td class="r">${delta(planW, planP)}</td></tr>
+      <tr><td>${tag('work')}</td><td class="r b">${num2(workW)}</td><td class="r faint">${num2(workP)}</td><td class="r">${delta(workW, workP)}</td></tr>
+      <tr><td>${tag('personal')}</td><td class="r">${num2(persW)}</td><td class="r faint">${num2(persP)}</td><td class="r">${delta(persW, persP)}</td></tr>
+      </tbody></table>
+      <div class="ledger-foot"><div class="row between small"><span>STUDY TARGET</span><span>${target ? `${num2(actW)} / ${num2(target)}h · <b>${(actW / target * 100).toFixed(1)}%</b>` : '<a href="#" data-action="set-target">SET TARGET</a>'}</span></div>
+      <div class="progress"><span style="width:${target ? Math.min(100, actW / target * 100) : 0}%"></span></div>
+      ${rate ? `<div class="row between small" style="margin-top:8px"><span>EST. GROSS EARNINGS</span><span><b>${eur(workW / H * rate)}</b> <span class="faint">@ ${eur(rate)}/h</span></span></div>` : ''}</div></div>`;
+
+    // KPIs
     h += `<div class="stats">
-      <div class="card"><div class="stat-l">Today</div><div class="stat-v">${fmtH(actD)}</div><div class="stat-s">planned ${fmtH(planD)}</div></div>
-      <div class="card"><div class="stat-l">Sessions done</div><div class="stat-v">${eff.completed}<span class="faint" style="font-size:15px">/${eff.total}</span></div><div class="stat-s">${eff.missed ? eff.missed + ' missed' : 'this week'}</div></div>
-      <div class="card"><div class="stat-l">Weekly tasks</div><div class="stat-v">${wt.pct}%</div><div class="progress" style="margin-top:8px"><span style="width:${wt.pct}%"></span></div></div>
-      <div class="card" data-action="goto" data-view="exams" style="cursor:pointer"><div class="stat-l">Next exam</div>${exam ? `<div class="stat-v">${C.daysUntil(exam.date, now)}<span class="faint" style="font-size:15px"> days</span></div><div class="stat-s" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(exam.name)}</div>` : `<div class="stat-v faint">—</div><div class="stat-s">none scheduled</div>`}</div>
+      <div class="card"><div class="stat-l">TODAY · STUDY</div><div class="stat-v">${num2(C.actualMs(state, dStart, dEnd))}<small>h</small></div><div class="stat-s">PLAN ${num2(C.plannedMs(state, dStart, dEnd))}h · WORK ${num2(C.scheduledMs(state, dStart, dEnd, 'work'))}h</div></div>
+      <div class="card"><div class="stat-l">SESSIONS</div><div class="stat-v">${eff.completed}<small>/${eff.total}</small></div><div class="stat-s">${eff.missed ? `<span class="down">${eff.missed} MISSED</span>` : 'THIS WEEK'}${eff.ratio != null ? ' · ' + Math.round(eff.ratio * 100) + '% OF PLAN' : ''}</div></div>
+      <div class="card"><div class="stat-l">TASKS</div><div class="stat-v">${wt.pct}<small>%</small></div><div class="stat-s">${wt.done}/${wt.total} DONE</div></div>
+      <div class="card" data-action="goto" data-view="exams" style="cursor:pointer"><div class="stat-l">NEXT EXAM</div>${exam ? `<div class="stat-v">T−${C.daysUntil(exam.date, now)}<small>d</small></div><div class="stat-s ell">${esc(exam.name.toUpperCase())}</div>` : `<div class="stat-v faint">—</div><div class="stat-s">NONE</div>`}</div>
     </div>`;
 
+    // Today
+    const today = C.agenda(state, dStart, dEnd).filter(e => e.allDay || e.end > now || e.category === 'study');
+    h += `<div class="section-t">TODAY</div>`;
+    h += today.length ? `<div class="list">${today.map(e => agendaRow(e)).join('')}</div>` : `<div class="card empty-line">NO EVENTS REMAINING TODAY</div>`;
+
     // Timer
-    h += `<div class="card"><div class="card-h"><div class="card-t">Study timer</div><button class="btn sm ghost" data-action="log-session">${ICON.plus} Log session</button></div>`;
+    h += `<div class="card" style="margin-top:14px"><div class="card-h"><div class="card-t">STUDY TIMER</div><button class="btn sm ghost" data-action="log-session">${ICON.plus} LOG</button></div>`;
     if (state.timer) {
-      h += `<div class="row between wrap"><div><div class="timer-big" id="timerBig">${timerText()}</div><div class="muted small">${esc(subjName(state.timer.subjectId))}</div></div>
-        <div class="row"><button class="btn sm ghost" data-action="timer-discard">Discard</button><button class="btn primary" data-action="timer-stop">${ICON.stop} Stop & save</button></div></div>`;
+      h += `<div class="row between wrap"><div><div class="timer-big" id="timerBig">${timerText()}</div><div class="muted small">${esc(subjName(state.timer.subjectId).toUpperCase())}</div></div>
+        <div class="row"><button class="btn sm ghost" data-action="timer-discard">DISCARD</button><button class="btn primary" data-action="timer-stop">${ICON.stop} STOP & SAVE</button></div></div>`;
     } else {
       h += `<div class="row"><select id="timerSubject" class="grow" aria-label="Subject"><option value="">${subs.length ? 'Choose subject…' : 'No subjects yet'}</option>${subs.map(s => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join('')}</select>
-        <button class="btn primary" data-action="timer-start">${ICON.play} Start</button></div>`;
+        <button class="btn primary" data-action="timer-start">${ICON.play} START</button></div>`;
     }
     h += `</div>`;
 
-    // Upcoming
-    h += `<div class="section-t">Upcoming study sessions</div>`;
-    h += upcoming.length ? `<div class="list">${upcoming.map(b => blockItem(b, { showDate: true })).join('')}</div>`
-      : `<div class="card">${empty('cal', 'No upcoming study blocks', Auth.everConnected() ? 'Study events from your selected calendars appear here automatically.' : 'Connect Google Calendar to import your planned study sessions.')}</div>`;
+    // Next 7 days
+    const next = C.agenda(state, dEnd, C.addDays(dEnd, 7)).filter(e => !e.allDay);
+    h += `<div class="section-t">NEXT 7 DAYS</div>`;
+    h += next.length ? `<div class="list">${next.slice(0, 12).map(e => agendaRow(e, { showDate: true })).join('')}</div>${next.length > 12 ? `<div class="faint small" style="margin:8px 2px">+${next.length - 12} MORE · SEE CALENDAR</div>` : ''}`
+      : `<div class="card empty-line">${Auth.everConnected() ? 'NOTHING SCHEDULED' : 'CONNECT GOOGLE CALENDAR TO IMPORT EVENTS'}</div>`;
     return h;
   };
 
   /* ----- Calendar ----- */
   VIEWS.calendar = function () {
     const m = ui.calMode, d = ui.calDate, now = T();
-    let h = `<div class="seg">${['day', 'week', 'month', 'upcoming'].map(x => `<button class="${m === x ? 'on' : ''}" data-action="cal-mode" data-mode="${x}">${x[0].toUpperCase() + x.slice(1)}</button>`).join('')}</div>`;
-    const blocks = C.studyBlocks(state);
+    let h = `<div class="seg">${['day', 'week', 'month', 'upcoming'].map(x => `<button class="${m === x ? 'on' : ''}" data-action="cal-mode" data-mode="${x}">${x.toUpperCase()}</button>`).join('')}</div>`;
     let from, to, label;
-    if (m === 'day') { from = C.startOfDay(d); to = C.addDays(from, 1); label = fmtDate(from, { weekday: 'long', day: 'numeric', month: 'long' }); }
-    else if (m === 'week') { from = ws(d); to = C.addDays(from, 7); label = fmtDate(from, { day: 'numeric', month: 'short' }) + ' – ' + fmtDate(C.addDays(to, -1), { day: 'numeric', month: 'short' }); }
+    if (m === 'day') { from = C.startOfDay(d); to = C.addDays(from, 1); label = fmtDate(from, { weekday: 'short', day: '2-digit', month: 'short' }); }
+    else if (m === 'week') { from = ws(d); to = C.addDays(from, 7); label = 'WK ' + weekNo(from) + ' · ' + fmtDate(from, { day: '2-digit', month: 'short' }) + '–' + fmtDate(C.addDays(to, -1), { day: '2-digit', month: 'short' }); }
     else if (m === 'month') { from = C.startOfMonth(d); const e = new Date(from); e.setMonth(e.getMonth() + 1); to = e.getTime(); label = new Date(from).toLocaleDateString(undefined, { month: 'long', year: 'numeric' }); }
-    else { from = now; to = C.addDays(C.startOfDay(now), 15); label = 'Next 14 days'; }
-    if (m !== 'upcoming') h += `<div class="datenav"><button class="icon-btn" data-action="cal-nav" data-dir="-1">${ICON.left}</button><div class="label">${esc(label)}</div><button class="btn sm" data-action="cal-today">Today</button><button class="icon-btn" data-action="cal-nav" data-dir="1">${ICON.right}</button></div>`;
+    else { from = now; to = C.addDays(C.startOfDay(now), 15); label = 'NEXT 14 DAYS'; }
+    if (m !== 'upcoming') h += `<div class="datenav"><button class="icon-btn" data-action="cal-nav" data-dir="-1">${ICON.left}</button><div class="label">${esc(label.toUpperCase())}</div><button class="btn sm" data-action="cal-today">TODAY</button><button class="icon-btn" data-action="cal-nav" data-dir="1">${ICON.right}</button></div>`;
 
-    const inRange = blocks.filter(b => b.end > from && b.start < to);
-    const done = inRange.filter(b => b.completed).length, open = inRange.filter(b => !b.completed && b.end > now).length, missed = inRange.filter(b => !b.completed && b.end <= now).length;
-    h += `<div class="card" style="padding:12px 14px"><div class="row between small"><span><span class="dotc" style="background:var(--ok)"></span> ${done} completed</span><span><span class="dotc" style="background:var(--indigo)"></span> ${open} upcoming</span><span><span class="dotc" style="background:var(--warn)"></span> ${missed} incomplete</span><span class="muted">${fmtH(C.plannedMs(state, from, to))} planned</span></div></div>`;
+    const blocks = C.studyBlocks(state).filter(b => b.end > from && b.start < to);
+    const done = blocks.filter(b => b.completed).length, missed = blocks.filter(b => !b.completed && b.end <= now).length;
+    h += `<div class="card summary"><div><span class="faint">STUDY</span><b>${num2(C.plannedMs(state, from, to))}h</b></div><div><span class="faint">WORK</span><b>${num2(C.scheduledMs(state, from, to, 'work'))}h</b></div><div><span class="faint">PERSONAL</span><b>${num2(C.scheduledMs(state, from, to, 'personal'))}h</b></div><div><span class="faint">DONE/MISSED</span><b>${done}<span class="faint">/</span><span class="${missed ? 'down' : ''}">${missed}</span></b></div></div>`;
 
+    const ag = C.agenda(state, from, to);
     if (m === 'day') {
-      h += inRange.length ? `<div class="list">${inRange.map(b => blockItem(b)).join('')}</div>` : `<div class="card">${empty('cal', 'No study blocks this day')}</div>`;
-      if (Auth.everConnected()) {
-        h += `<label class="switch" style="margin-top:12px"><span class="small muted">Show other calendar events (to mark them as study)</span><input type="checkbox" data-action="toggle-all-events" ${ui.showAllEvents ? 'checked' : ''}><span class="knob"></span></label>`;
-        if (ui.showAllEvents) {
-          const other = C.nonStudyEvents(state, from, to);
-          h += other.length ? `<div class="list">${other.map(e => `<div class="item dim"><div class="grow"><div class="title">${esc(e.summary)}</div><div class="sub">${e.allDay ? 'All day' : fmtTime(e.start) + '–' + fmtTime(e.end)} · ${esc((state.settings.calendars[e.calendarId] || {}).name || '')}</div></div><button class="btn sm" data-action="mark-study" data-key="${esc(e.key)}">Mark as study</button></div>`).join('')}</div>` : `<div class="muted small" style="padding:8px 4px">No other events.</div>`;
-        }
-      }
+      h += ag.length ? `<div class="list">${ag.map(e => agendaRow(e)).join('')}</div>` : `<div class="card empty-line">NO EVENTS</div>`;
     } else if (m === 'week') {
       for (let i = 0; i < 7; i++) {
-        const ds = C.addDays(from, i), de = C.addDays(ds, 1);
-        const dayBlocks = inRange.filter(b => b.start >= ds && b.start < de);
+        const ds = C.addDays(from, i), de = C.addDays(ds, 1), day = ag.filter(e => e.allDay ? e.start < de && e.end > ds : e.start >= ds && e.start < de);
         const isToday = ds === C.startOfDay(now);
-        h += `<div class="group-h" ${isToday ? 'style="color:var(--teal)"' : ''}><span data-action="cal-open-day" data-date="${ds}" style="cursor:pointer">${esc(fmtDate(ds, { weekday: 'long', day: 'numeric', month: 'short' }))}${isToday ? ' · Today' : ''}</span><span>${dayBlocks.length ? fmtH(C.plannedMs(state, ds, de)) : ''}</span></div>`;
-        h += dayBlocks.length ? `<div class="list">${dayBlocks.map(b => blockItem(b)).join('')}</div>` : `<div class="faint small" style="padding:0 4px 4px">—</div>`;
+        h += `<div class="group-h ${isToday ? 'today' : ''}"><span data-action="cal-open-day" data-date="${ds}" style="cursor:pointer">${esc(fmtDate(ds, { weekday: 'short', day: '2-digit', month: 'short' }).toUpperCase())}${isToday ? ' · TODAY' : ''}</span><span>${day.length ? ['study', 'work'].map(c => { const v = C.scheduledMs(state, ds, de, c); return v ? `<span style="color:${CAT[c].color}">${CAT[c].label[0]} ${num2(v)}</span>` : ''; }).join(' ') : ''}</span></div>`;
+        h += day.length ? `<div class="list">${day.map(e => agendaRow(e)).join('')}</div>` : `<div class="faint small" style="padding:0 4px 4px">—</div>`;
       }
     } else if (m === 'month') {
       const gridStart = ws(from);
       const dows = []; for (let i = 0; i < 7; i++) dows.push(fmtDate(C.addDays(gridStart, i), { weekday: 'narrow' }));
-      h += `<div class="card" style="padding:10px"><div class="month">${dows.map(x => `<div class="dow">${esc(x)}</div>`).join('')}`;
+      h += `<div class="card" style="padding:8px"><div class="month">${dows.map(x => `<div class="dow">${esc(x)}</div>`).join('')}`;
       let cur = gridStart;
+      const all = C.agenda(state, gridStart, C.addDays(gridStart, 42)).filter(e => !e.allDay);
       while (cur < to || new Date(cur).getDay() !== new Date(gridStart).getDay()) {
-        const ce = C.addDays(cur, 1);
-        const db = blocks.filter(b => b.start >= cur && b.start < ce);
-        const pl = C.plannedMs(state, cur, ce);
+        const ce = C.addDays(cur, 1), de = all.filter(e => e.start >= cur && e.start < ce);
+        const hrs = C.scheduledMs(state, cur, ce, 'study') + C.scheduledMs(state, cur, ce, 'work');
         h += `<div class="day ${cur < from || cur >= to ? 'out' : ''} ${cur === C.startOfDay(now) ? 'today' : ''}" data-action="cal-open-day" data-date="${cur}"><span>${new Date(cur).getDate()}</span>
-          <div class="dots">${db.slice(0, 4).map(b => `<i style="background:${esc(subjColor(b.subjectId))};${b.completed ? '' : 'opacity:.55'}"></i>`).join('')}</div>${pl ? `<span class="hrs">${fmtH(pl)}</span>` : ''}</div>`;
+          <div class="dots">${de.slice(0, 5).map(e => `<i style="background:${CAT[e.category].color};${e.category === 'study' && !e.completed && e.end < now ? 'opacity:.4' : ''}"></i>`).join('')}</div>${hrs ? `<span class="hrs">${num2(hrs)}</span>` : ''}</div>`;
         cur = ce;
         if (cur - gridStart > 43 * C.DAY) break;
       }
-      h += `</div></div>`;
+      h += `</div><div class="legend" style="margin:8px 4px 2px">${['study', 'work', 'personal'].map(c => `<span><span class="dotc" style="background:${CAT[c].color}"></span>${CAT[c].label}</span>`).join('')}<span class="faint">NUMBER = STUDY+WORK H</span></div></div>`;
     } else {
-      const up = blocks.filter(b => b.end > now && b.start < to && !b.removed);
-      h += up.length ? `<div class="list">${up.map(b => blockItem(b, { showDate: true })).join('')}</div>` : `<div class="card">${empty('cal', 'Nothing planned', 'No study blocks in the next 14 days.')}</div>`;
+      const up = ag.filter(e => !e.allDay && e.end > now);
+      h += up.length ? `<div class="list">${up.map(e => agendaRow(e, { showDate: true })).join('')}</div>` : `<div class="card empty-line">NOTHING SCHEDULED IN THE NEXT 14 DAYS</div>`;
     }
-    if (Auth.valid()) h += `<div class="btns"><button class="btn sm" data-action="sync-now">${ICON.sync} Sync calendar now</button></div>`;
+    if (Auth.valid()) h += `<div class="btns"><button class="btn sm" data-action="sync-now">${ICON.sync} SYNC CALENDAR</button></div>`;
     return h;
   };
 
@@ -510,7 +538,7 @@
     let items = wt.items.filter(x => f === 'all' ? true : f === 'open' ? !x.completed : f === 'calendar' ? x.kind === 'calendar' : x.kind === f);
     let h = `<div class="datenav"><button class="icon-btn" data-action="task-week" data-dir="-1">${ICON.left}</button><div class="label">${esc(fmtDate(w, { day: 'numeric', month: 'short' }))} – ${esc(fmtDate(C.addDays(w, 6), { day: 'numeric', month: 'short' }))}</div><button class="btn sm" data-action="task-week" data-dir="0">This week</button><button class="icon-btn" data-action="task-week" data-dir="1">${ICON.right}</button></div>`;
     h += `<div class="card"><div class="row between"><div><div class="card-t">Weekly completion</div><div class="big" style="font-size:28px">${wt.pct}%</div></div><div class="muted small" style="text-align:right">${wt.done} of ${wt.total} done</div></div><div class="progress" style="margin-top:10px"><span style="width:${wt.pct}%"></span></div></div>`;
-    h += `<div class="chips">${[['all', 'All'], ['open', 'Open'], ['calendar', 'Calendar'], ['assignment', 'Assignments'], ['revision', 'Revision'], ['other', 'Other']].map(([k, l]) => `<button class="chip ${f === k ? 'on' : ''}" data-action="task-filter" data-f="${k}">${l}</button>`).join('')}</div>`;
+    h += `<div class="chips">${[['all', 'ALL'], ['open', 'OPEN'], ['calendar', 'STUDY BLOCKS'], ['assignment', 'ASSIGNMENTS'], ['revision', 'REVISION'], ['work', 'WORK'], ['personal', 'PERSONAL'], ['other', 'OTHER']].map(([k, l]) => `<button class="chip ${f === k ? 'on' : ''}" data-action="task-filter" data-f="${k}">${l}</button>`).join('')}</div>`;
     if (!items.length) {
       h += `<div class="card">${empty('check', wt.total ? 'Nothing matches this filter' : 'No tasks this week', wt.total ? '' : 'Add a task with + or plan study blocks in Google Calendar.')}</div>`;
     } else {
@@ -559,7 +587,7 @@
 
   /* ----- Exams ----- */
   const ST_LABEL = { not_started: 'Not started', in_progress: 'In progress', revised: 'Revised', needs_revision: 'Needs revision' };
-  const ST_COLOR = { not_started: 'rgba(255,255,255,.18)', in_progress: '#818cf8', revised: '#34d399', needs_revision: '#fbbf24' };
+  const ST_COLOR = { not_started: '#2f343b', in_progress: '#a78bfa', revised: '#16c784', needs_revision: '#ffab00' };
   function examBar(p) {
     if (!p.counts) return `<div class="progress"><span style="width:${p.pct}%"></span></div>`;
     return `<div class="progress seg">${['revised', 'needs_revision', 'in_progress', 'not_started'].map(k => p.counts[k] ? `<span style="width:${p.counts[k] / p.total * 100}%;background:${ST_COLOR[k]}"></span>` : '').join('')}</div>`;
@@ -571,10 +599,10 @@
     let h = '';
     if (up[0]) {
       const e = up[0], dd = C.daysUntil(e.date, now), p = C.examProgress(e);
-      h += `<div class="card hero" data-action="open-exam" data-id="${esc(e.id)}" style="cursor:pointer"><div class="card-t" style="color:#cfd3ff">Next exam</div>
-        <div class="row between" style="align-items:flex-end;margin-top:6px"><div class="grow"><div style="font-size:20px;font-weight:750">${esc(e.name)}</div><div class="small" style="color:#cfd3ff">${esc(subjName(e.subjectId))} · ${esc(fmtDate(e.date, { weekday: 'long', day: 'numeric', month: 'long' }))}</div></div>
-        <div style="text-align:right"><div class="big">${dd}</div><div class="small" style="color:#cfd3ff">${dd === 0 ? 'today' : dd === 1 ? 'day left' : 'days left'}</div></div></div>
-        <div style="margin-top:14px">${examBar(p)}</div><div class="small" style="color:#cfd3ff;margin-top:6px">${p.pct}% revised${p.total ? ' · ' + p.total + ' topics' : ''}</div></div>`;
+      h += `<div class="card hero" data-action="open-exam" data-id="${esc(e.id)}" style="cursor:pointer"><div class="card-t">Next exam</div>
+        <div class="row between" style="align-items:flex-end;margin-top:6px"><div class="grow"><div style="font-size:20px;font-weight:750">${esc(e.name)}</div><div class="small muted">${esc(subjName(e.subjectId))} · ${esc(fmtDate(e.date, { weekday: 'long', day: 'numeric', month: 'long' }))}</div></div>
+        <div style="text-align:right"><div class="big">${dd}</div><div class="small muted">${dd === 0 ? 'today' : dd === 1 ? 'day left' : 'days left'}</div></div></div>
+        <div style="margin-top:14px">${examBar(p)}</div><div class="small muted" style="margin-top:6px">${p.pct}% revised${p.total ? ' · ' + p.total + ' topics' : ''}</div></div>`;
     }
     h += `<div class="section-t">Upcoming</div>`;
     h += up.length ? `<div class="list">${up.map(examItem).join('')}</div>` : `<div class="card">${empty('exam', 'No exams scheduled', 'Add an exam with + to track topics and revision progress.')}</div>`;
@@ -596,13 +624,13 @@
   function barChart(days) {
     const W = 340, Hh = 170, pl = 26, pb = 22, max = Math.max(1, ...days.map(d => Math.max(d.a, d.p))) / H;
     const top = max <= 2 ? 2 : Math.ceil(max / 4) * 4, bw = (W - pl) / days.length;
-    let s = `<svg viewBox="0 0 ${W} ${Hh}" role="img" aria-label="Study hours per day"><defs><linearGradient id="bg1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2dd4bf"/><stop offset="1" stop-color="#6366f1"/></linearGradient></defs>`;
+    let s = `<svg viewBox="0 0 ${W} ${Hh}" role="img" aria-label="Study hours per day"><defs><linearGradient id="bg1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#22d3ee"/><stop offset="1" stop-color="#0e7490"/></linearGradient></defs>`;
     for (let i = 0; i <= 4; i++) { const v = top * i / 4, y = Hh - pb - (Hh - pb - 8) * i / 4; s += `<line x1="${pl}" x2="${W}" y1="${y}" y2="${y}" stroke="rgba(255,255,255,.07)"/><text x="${pl - 6}" y="${y + 3}" text-anchor="end">${+v.toFixed(1)}</text>`; }
     days.forEach((d, i) => {
       const x = pl + i * bw, inner = bw * .62, hp = (Hh - pb - 8) * (d.p / H) / top, ha = (Hh - pb - 8) * (d.a / H) / top;
-      s += `<rect x="${x + (bw - inner) / 2}" y="${Hh - pb - hp}" width="${inner}" height="${Math.max(0, hp)}" rx="6" fill="none" stroke="rgba(129,140,248,.55)" stroke-dasharray="3 3"/>`;
+      s += `<rect x="${x + (bw - inner) / 2}" y="${Hh - pb - hp}" width="${inner}" height="${Math.max(0, hp)}" rx="6" fill="none" stroke="rgba(160,166,178,.55)" stroke-dasharray="3 3"/>`;
       s += `<rect x="${x + (bw - inner) / 2 + 3}" y="${Hh - pb - ha}" width="${inner - 6}" height="${Math.max(0, ha)}" rx="5" fill="url(#bg1)"><title>${d.label}: ${fmtH(d.a)} actual / ${fmtH(d.p)} planned</title></rect>`;
-      s += `<text x="${x + bw / 2}" y="${Hh - 6}" text-anchor="middle" ${d.today ? 'style="fill:#2dd4bf;font-weight:700"' : ''}>${esc(d.label)}</text>`;
+      s += `<text x="${x + bw / 2}" y="${Hh - 6}" text-anchor="middle" ${d.today ? 'style="fill:#22d3ee;font-weight:700"' : ''}>${esc(d.label)}</text>`;
     });
     return s + '</svg>';
   }
@@ -623,20 +651,32 @@
       else s += `<path d="${arc(a0, a1)}" fill="${esc(p.color)}"><title>${esc(p.name)}: ${fmtH(p.ms)}</title></path>`;
       a0 += (p.ms / total) * Math.PI * 2;
     }
-    return s + `<text x="75" y="74" text-anchor="middle" style="fill:#eef0ff;font-size:17px;font-weight:800">${fmtH(total)}</text><text x="75" y="90" text-anchor="middle">actual</text></svg>`;
+    return s + `<text x="75" y="74" text-anchor="middle" style="fill:#e6e8eb;font-size:16px;font-weight:700">${fmtH(total)}</text><text x="75" y="90" text-anchor="middle">actual</text></svg>`;
   }
   function lineChart(weeks) {
     const W = 340, Hh = 160, pl = 26, pb = 22;
     const max = Math.max(1, ...weeks.map(w => Math.max(w.a, w.p, w.t))) / H, top = max <= 4 ? 4 : Math.ceil(max / 4) * 4;
     const x = i => pl + 10 + i * ((W - pl - 20) / Math.max(1, weeks.length - 1)), y = v => Hh - pb - (Hh - pb - 8) * (v / H) / top;
-    let s = `<svg viewBox="0 0 ${W} ${Hh}" role="img" aria-label="Weekly study hours"><defs><linearGradient id="lg1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2dd4bf" stop-opacity=".35"/><stop offset="1" stop-color="#2dd4bf" stop-opacity="0"/></linearGradient></defs>`;
+    let s = `<svg viewBox="0 0 ${W} ${Hh}" role="img" aria-label="Weekly study hours"><defs><linearGradient id="lg1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#22d3ee" stop-opacity=".25"/><stop offset="1" stop-color="#22d3ee" stop-opacity="0"/></linearGradient></defs>`;
     for (let i = 0; i <= 4; i++) { const v = top * i / 4, yy = Hh - pb - (Hh - pb - 8) * i / 4; s += `<line x1="${pl}" x2="${W}" y1="${yy}" y2="${yy}" stroke="rgba(255,255,255,.07)"/><text x="${pl - 6}" y="${yy + 3}" text-anchor="end">${v}</text>`; }
-    if (weeks[0].t) s += `<line x1="${pl}" x2="${W}" y1="${y(weeks[0].t)}" y2="${y(weeks[0].t)}" stroke="rgba(251,191,36,.6)" stroke-dasharray="4 4"/>`;
+    if (weeks[0].t) s += `<line x1="${pl}" x2="${W}" y1="${y(weeks[0].t)}" y2="${y(weeks[0].t)}" stroke="rgba(255,171,0,.7)" stroke-dasharray="4 4"/>`;
     const pa = weeks.map((w, i) => `${x(i)},${y(w.a)}`).join(' '), pp = weeks.map((w, i) => `${x(i)},${y(w.p)}`).join(' ');
     s += `<polygon points="${x(0)},${Hh - pb} ${pa} ${x(weeks.length - 1)},${Hh - pb}" fill="url(#lg1)"/>`;
-    s += `<polyline points="${pp}" fill="none" stroke="#818cf8" stroke-width="2" stroke-dasharray="5 4"/>`;
-    s += `<polyline points="${pa}" fill="none" stroke="#2dd4bf" stroke-width="2.5" stroke-linejoin="round"/>`;
-    weeks.forEach((w, i) => { s += `<circle cx="${x(i)}" cy="${y(w.a)}" r="3.5" fill="#2dd4bf"><title>${esc(w.label)}: ${fmtH(w.a)} actual / ${fmtH(w.p)} planned</title></circle><text x="${x(i)}" y="${Hh - 6}" text-anchor="middle">${esc(w.label)}</text>`; });
+    s += `<polyline points="${pp}" fill="none" stroke="#8b919c" stroke-width="1.5" stroke-dasharray="5 4"/>`;
+    s += `<polyline points="${pa}" fill="none" stroke="#22d3ee" stroke-width="2" stroke-linejoin="round"/>`;
+    weeks.forEach((w, i) => { s += `<circle cx="${x(i)}" cy="${y(w.a)}" r="3" fill="#22d3ee"><title>${esc(w.label)}: ${fmtH(w.a)} actual / ${fmtH(w.p)} planned</title></circle><text x="${x(i)}" y="${Hh - 6}" text-anchor="middle">${esc(w.label)}</text>`; });
+    return s + '</svg>';
+  }
+  function catChart(weeks) {
+    const W = 340, Hh = 170, pl = 26, pb = 22, cats = ['study', 'work', 'personal'], col = { study: '#22d3ee', work: '#ffab00', personal: '#a78bfa' };
+    const max = Math.max(1, ...weeks.map(w => cats.reduce((a, c) => a + w[c], 0))) / H, top = max <= 8 ? 8 : Math.ceil(max / 8) * 8, bw = (W - pl) / weeks.length;
+    let s = `<svg viewBox="0 0 ${W} ${Hh}" role="img" aria-label="Hours by category per week">`;
+    for (let i = 0; i <= 4; i++) { const v = top * i / 4, y = Hh - pb - (Hh - pb - 8) * i / 4; s += `<line x1="${pl}" x2="${W}" y1="${y}" y2="${y}" stroke="rgba(255,255,255,.07)"/><text x="${pl - 6}" y="${y + 3}" text-anchor="end">${v}</text>`; }
+    weeks.forEach((w, i) => {
+      let y = Hh - pb; const x = pl + i * bw + bw * .18, bwi = bw * .64;
+      for (const c of cats) { const hh = (Hh - pb - 8) * (w[c] / H) / top; if (hh > 0) { y -= hh; s += `<rect x="${x}" y="${y}" width="${bwi}" height="${hh}" fill="${col[c]}" opacity="${c === 'personal' ? .75 : .9}"><title>${w.label} ${CAT[c].label}: ${num2(w[c])}h</title></rect>`; } }
+      s += `<text x="${pl + i * bw + bw / 2}" y="${Hh - 6}" text-anchor="middle">${esc(w.label)}</text>`;
+    });
     return s + '</svg>';
   }
   VIEWS.analytics = function () {
@@ -658,12 +698,18 @@
       <div><div class="stat-l">Completed sessions</div><div class="stat-v">${eff.completed}</div></div><div><div class="stat-l">Missed / incomplete</div><div class="stat-v" style="color:${eff.missed ? 'var(--warn)' : 'inherit'}">${eff.missed}</div></div></div>
       <div class="small faint" style="margin-top:10px">Planned = study blocks in Google Calendar. Actual = only sessions you logged or timed. A calendar event alone never counts as studied.</div></div>`;
     h += `<div class="card"><div class="card-t" style="margin-bottom:10px">Study hours per day</div><div class="chart">${barChart(days)}</div>
-      <div class="legend"><span><span class="dotc" style="background:linear-gradient(#2dd4bf,#6366f1)"></span>Actual</span><span><span class="dotc" style="border:1.5px dashed #818cf8"></span>Planned</span></div></div>`;
+      <div class="legend"><span><span class="dotc" style="background:#22d3ee"></span>ACTUAL</span><span><span class="dotc" style="border:1.5px dashed #8b919c"></span>PLANNED</span></div></div>`;
     h += `</div><div>`;
     h += `<div class="card"><div class="card-h"><div class="card-t">Time by subject</div></div><div class="seg" style="margin-bottom:12px">${[['week', 'Week'], ['4w', '4 weeks'], ['all', 'All time']].map(([k, l]) => `<button class="${dr === k ? 'on' : ''}" data-action="donut-range" data-r="${k}">${l}</button>`).join('')}</div>
       <div class="donut-wrap"><div class="chart">${donut(parts)}</div><div class="legend">${parts.length ? parts.map(p => `<span><span class="dotc" style="background:${esc(p.color)}"></span>${esc(p.name)} · ${fmtH(p.ms)}</span>`).join('') : '<span>Log study sessions to see your split.</span>'}</div></div></div>`;
     h += `<div class="card"><div class="card-t" style="margin-bottom:10px">Weekly progression · 8 weeks</div><div class="chart">${lineChart(weeks)}</div>
-      <div class="legend"><span><span class="dotc" style="background:#2dd4bf"></span>Actual</span><span><span class="dotc" style="border:1.5px dashed #818cf8"></span>Planned</span>${state.settings.weeklyTargetHours ? '<span><span class="dotc" style="border:1.5px dashed #fbbf24"></span>Target</span>' : ''}</div></div>`;
+      <div class="legend"><span><span class="dotc" style="background:#22d3ee"></span>ACTUAL</span><span><span class="dotc" style="border:1.5px dashed #8b919c"></span>PLANNED</span>${state.settings.weeklyTargetHours ? '<span><span class="dotc" style="border:1.5px dashed #ffab00"></span>TARGET</span>' : ''}</div></div>`;
+    const cw2 = ws(now), cweeks = [];
+    for (let i = 7; i >= 0; i--) { const s0 = C.addDays(cw2, -7 * i), e0 = C.addDays(s0, 7); cweeks.push({ label: fmtDate(s0, { day: 'numeric', month: 'numeric' }), study: C.actualMs(state, s0, e0), work: C.scheduledMs(state, s0, e0, 'work'), personal: C.scheduledMs(state, s0, e0, 'personal') }); }
+    const cur = cweeks[cweeks.length - 1], rate = +state.settings.hourlyRate || 0;
+    h += `<div class="card"><div class="card-h"><div class="card-t">HOURS BY CATEGORY · 8 WEEKS</div></div><div class="chart">${catChart(cweeks)}</div>
+      <div class="legend"><span><span class="dotc" style="background:#22d3ee"></span>STUDY (ACTUAL)</span><span><span class="dotc" style="background:#ffab00"></span>WORK</span><span><span class="dotc" style="background:#a78bfa"></span>PERSONAL</span></div>
+      <div class="small muted" style="margin-top:8px">THIS WEEK: STUDY ${num2(cur.study)}h · WORK ${num2(cur.work)}h · PERSONAL ${num2(cur.personal)}h · UNALLOCATED ${num2(168 * H - cur.study - cur.work - cur.personal)}h of 168h${rate ? ' · EST. EARNINGS ' + eur(cur.work / H * rate) : ''}</div></div>`;
     h += `</div></div>`;
     const sess = C.liveSessions(state).slice(0, 30);
     h += `<div class="section-t row between"><span>Session log</span><button class="btn sm ghost" data-action="log-session">${ICON.plus} Log</button></div>`;
@@ -736,6 +782,29 @@
   }
   const formData = form => Object.fromEntries(new FormData(form).entries());
 
+  function catPicker(key) {
+    const m = state.eventMeta[key] || {}, cur = m.category || (m.studyOverride === 'study' ? 'study' : '') || 'auto';
+    const auto = (() => { const e = state.calEvents[key]; if (!e) return ''; const had = key in state.eventMeta, saved = state.eventMeta[key]; state.eventMeta[key] = Object.assign({}, saved, { category: null, studyOverride: null }); const c = C.eventCategory(state, e); if (had) state.eventMeta[key] = saved; else delete state.eventMeta[key]; return c; })();
+    return `<h3>CATEGORY</h3><div class="seg catseg">${[['auto', 'AUTO' + (auto && auto !== 'ignore' ? ' · ' + (CAT[auto] || {}).label : '')], ['study', 'STUDY'], ['work', 'WORK'], ['personal', 'PERSONAL'], ['ignore', 'HIDE']].map(([k, l]) =>
+      `<button class="${cur === k ? 'on' : ''}" data-action="set-cat" data-key="${esc(key)}" data-cat="${k}">${l}</button>`).join('')}</div>
+      <div class="small faint">AUTO uses calendar settings and keywords. HIDE removes the event from Orbit (not from Google).</div>`;
+  }
+  function openEvent(key) {
+    const e = state.calEvents[key];
+    if (!e) return;
+    if (C.eventCategory(state, e) === 'study') return openBlock(key);
+    openSheet(() => {
+      const ev = state.calEvents[key]; if (!ev) return null;
+      const cat = C.eventCategory(state, ev), cal = state.settings.calendars[ev.calendarId] || {};
+      if (cat === 'study') { setTimeout(() => openBlock(key), 0); return ''; }
+      return `<h2>${esc(ev.summary)}</h2>
+        <div class="muted small" style="margin-top:-10px;margin-bottom:6px">${ev.allDay ? 'ALL DAY · ' + esc(fmtDate(ev.start)) : esc(fmtDate(ev.start, { weekday: 'short', day: '2-digit', month: 'short' }).toUpperCase()) + ' · ' + fmtTime(ev.start) + '–' + fmtTime(ev.end) + ' · ' + fmtDur(ev.end - ev.start)} · ${esc(cal.name || '')}</div>
+        <div style="margin:8px 0 2px">${tag(cat === 'ignore' ? 'allday' : cat)}</div>
+        ${catPicker(key)}
+        ${cat === 'work' && +state.settings.hourlyRate ? `<h3>EARNINGS</h3><div class="small">EST. ${eur((ev.end - ev.start) / H * state.settings.hourlyRate)} GROSS</div>` : ''}
+        <div class="btns">${ev.htmlLink ? `<a class="btn sm" href="${esc(ev.htmlLink)}" target="_blank" rel="noopener">${ICON.ext} OPEN IN GOOGLE CALENDAR</a>` : ''}</div>`;
+    });
+  }
   function openBlock(key) {
     openSheet(() => {
       const b = C.studyBlocks(state, { includeRemoved: true }).find(x => x.key === key);
@@ -757,7 +826,7 @@
         <h3>Calendar</h3>
         <div class="btns">${b.htmlLink ? `<a class="btn sm" href="${esc(b.htmlLink)}" target="_blank" rel="noopener">${ICON.ext} Open in Google Calendar</a>` : ''}
         ${state.settings.writeBack && !b.removed ? `<button class="btn sm" data-action="gcal-mark" data-key="${esc(key)}" ${b.gcalMarked ? 'disabled' : ''}>${b.gcalMarked ? '✓ Marked in Google' : 'Mark done in Google Calendar'}</button>` : ''}
-        <button class="btn sm danger" data-action="not-study" data-key="${esc(key)}">Not a study session</button></div>`;
+</div>${catPicker(key)}`;
     });
   }
 
@@ -780,7 +849,7 @@
     const t = id ? state.tasks[id] : null;
     openSheet(`<h2>${t ? 'Edit task' : 'New task'}</h2><form data-form="task" data-id="${esc(id || '')}">
       <label class="f"><span>Title</span><input type="text" name="title" required value="${esc(t ? t.title : '')}" placeholder="e.g. Physics problem set 4"></label>
-      <div class="two"><label class="f"><span>Type</span><select name="type">${[['assignment', 'Assignment'], ['revision', 'Revision'], ['other', 'Other']].map(([k, l]) => `<option value="${k}" ${(t ? t.type : 'assignment') === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+      <div class="two"><label class="f"><span>Type</span><select name="type">${[['assignment', 'Assignment (study)'], ['revision', 'Revision (study)'], ['work', 'Work'], ['personal', 'Personal'], ['other', 'Other']].map(([k, l]) => `<option value="${k}" ${(t ? t.type : 'assignment') === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
       <label class="f"><span>Subject</span><select name="subjectId">${subjectOptions(t && t.subjectId)}</select></label></div>
       <label class="f"><span>Deadline</span><input type="datetime-local" name="due" value="${esc(toLocalInput(t ? t.due : 0))}"></label>
       <label class="f"><span>Notes</span><textarea name="notes" placeholder="Optional">${esc(t ? t.notes || '' : '')}</textarea></label>
@@ -867,16 +936,18 @@
         <h3>Calendars to sync</h3>
         ${cals.length ? `<div class="card" style="padding:4px 14px">${cals.map(([id, c]) => `<div style="padding:10px 0;border-bottom:1px solid var(--line)">
           <label class="switch" style="border:0;padding:4px 0"><span class="row"><span class="dotc" style="background:${esc(c.color)}"></span><b>${esc(c.name)}</b></span><input type="checkbox" data-action="cal-sync" data-id="${esc(id)}" ${c.sync ? 'checked' : ''}><span class="knob"></span></label>
-          ${c.sync ? `<label class="switch" style="border:0;padding:4px 0"><span class="small muted">Treat every event in this calendar as study</span><input type="checkbox" data-action="cal-allstudy" data-id="${esc(id)}" ${c.allStudy ? 'checked' : ''}><span class="knob"></span></label>` : ''}</div>`).join('')}</div>`
+          ${c.sync ? `<label class="f" style="margin:6px 0 4px"><span>EVENTS IN THIS CALENDAR ARE</span><select data-action="cal-category" data-id="${esc(id)}">${[['auto', 'Auto (keywords & subjects)'], ['study', 'Study'], ['work', 'Work'], ['personal', 'Personal']].map(([k, l]) => `<option value="${k}" ${(c.category || (c.allStudy ? 'study' : 'auto')) === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>` : ''}</div>`).join('')}</div>`
           : `<div class="small muted">Connect Google to choose calendars.</div>`}
 
-        <h3>Study block detection</h3>
+        <h3>Categories</h3>
         <form data-form="settings">
-        <label class="f"><span>Keywords that mark an event as study (comma separated)</span><input type="text" name="keywords" value="${esc((s.keywords || []).join(', '))}"></label>
-        <div class="small faint" style="margin:-6px 0 12px 2px">An event is a study block if it's in a "treat all as study" calendar, its title/description contains a keyword (whole word), or its title matches a subject name/alias. You can override any event manually.</div>
+        <label class="f"><span>STUDY keywords (comma separated)</span><input type="text" name="keywords" value="${esc((s.keywords || []).join(', '))}"></label>
+        <label class="f"><span>WORK keywords (comma separated)</span><input type="text" name="workKeywords" value="${esc((s.workKeywords || []).join(', '))}"></label>
+        <div class="small faint" style="margin:-6px 0 12px 2px">Order: your manual choice on the event → the calendar's category → study keyword → work keyword → subject name/alias → otherwise PERSONAL. All-day events are listed but not counted as hours.</div>
         <label class="switch"><span><b>Auto-create subjects</b><div class="small muted">From study event titles, e.g. "Study: Chemistry" → Chemistry</div></span><input type="checkbox" name="autoCreateSubjects" ${s.autoCreateSubjects ? 'checked' : ''}><span class="knob"></span></label>
         <h3>Goals</h3>
         <div class="two"><label class="f"><span>Weekly target (hours)</span><input type="number" name="weeklyTargetHours" min="0" max="120" step="0.5" value="${s.weeklyTargetHours || ''}" placeholder="e.g. 20"></label>
+        <label class="f"><span>Hourly wage € (optional)</span><input type="text" inputmode="decimal" name="hourlyRate" value="${s.hourlyRate || ''}" placeholder="e.g. 9.50"></label>
         <label class="f"><span>Week starts on</span><select name="weekStartsOn"><option value="1" ${s.weekStartsOn == 1 ? 'selected' : ''}>Monday</option><option value="0" ${s.weekStartsOn == 0 ? 'selected' : ''}>Sunday</option></select></label></div>
         <h3>Google Calendar write-back</h3>
         <label class="switch"><span><b>Allow "Mark done in Google Calendar"</b><div class="small muted">Adds a button per study block. Nothing changes in your calendar unless you tap it (prefixes the title with ✓). Requires extra permission.</div></span><input type="checkbox" name="writeBack" ${s.writeBack ? 'checked' : ''}><span class="knob"></span></label>
@@ -911,7 +982,7 @@
     if (!el) return;
     const a = el.dataset.action, d = el.dataset;
     if (el.tagName === 'INPUT' && el.type !== 'button') return; // handled on change
-    if (['toggle-block', 'toggle-task', 'mark-study', 'pick-color', 'topic-cycle', 'topic-del'].includes(a)) ev.stopPropagation();
+    if (['toggle-block', 'toggle-task', 'mark-study', 'set-cat', 'pick-color', 'topic-cycle', 'topic-del'].includes(a)) ev.stopPropagation();
     if (el.tagName === 'A' && d.action) ev.preventDefault();
     switch (a) {
       case 'goto': closeSheet(); ui.view = d.view; render(); break;
@@ -935,6 +1006,8 @@
       case 'not-study': commit(() => setMeta(d.key, { studyOverride: 'notstudy' })); closeSheet(); toast('Removed from study blocks'); break;
 
       case 'open-block': openBlock(d.key); break;
+      case 'open-event': openEvent(d.key); break;
+      case 'set-cat': commit(() => setMeta(d.key, { category: d.cat === 'auto' ? null : d.cat, studyOverride: null })); toast(d.cat === 'auto' ? 'Category: automatic' : 'Category: ' + (d.cat === 'ignore' ? 'hidden' : d.cat)); break;
       case 'toggle-block': completeBlockFlow(d.key); break;
       case 'complete-log-planned': {
         const b = C.studyBlocks(state, { includeRemoved: true }).find(x => x.key === d.key);
@@ -1015,6 +1088,7 @@
         else commit(() => setMeta(d.key, { completed: false, completedAt: 0 }));
         break;
       case 'cal-sync': commit(() => { const c = Object.assign({}, state.settings.calendars); c[d.id] = Object.assign({}, c[d.id], { sync: el.checked }); setSettings({ calendars: c }); }); if (el.checked) runSync({ calendar: true }); break;
+      case 'cal-category': commit(() => { const c = Object.assign({}, state.settings.calendars); c[d.id] = Object.assign({}, c[d.id], { category: el.value, allStudy: false }); setSettings({ calendars: c }); }); break;
       case 'cal-allstudy': commit(() => { const c = Object.assign({}, state.settings.calendars); c[d.id] = Object.assign({}, c[d.id], { allStudy: el.checked }); setSettings({ calendars: c }); }); break;
       case 'import-json': importFile(el.files[0]); el.value = ''; break;
     }
@@ -1073,7 +1147,8 @@
         const wasWrite = state.settings.writeBack;
         const kw = v.keywords.split(',').map(x => x.trim()).filter(Boolean);
         commit(() => setSettings({
-          keywords: kw, autoCreateSubjects: !!v.autoCreateSubjects, weeklyTargetHours: Math.max(0, +v.weeklyTargetHours || 0),
+          keywords: kw, workKeywords: (v.workKeywords || '').split(',').map(x => x.trim()).filter(Boolean),
+          hourlyRate: Math.max(0, parseFloat(String(v.hourlyRate || '').replace(',', '.')) || 0), autoCreateSubjects: !!v.autoCreateSubjects, weeklyTargetHours: Math.max(0, +v.weeklyTargetHours || 0),
           weekStartsOn: +v.weekStartsOn, writeBack: !!v.writeBack, authMode: v.authMode
         }));
         if (state.settings.autoCreateSubjects) commit(s => C.autoCreateSubjects(s, T()));

@@ -191,3 +191,31 @@ test('all-day events are not auto-detected', () => {
   C.reconcileCalendar(s, CAL, [{ id: 'd', summary: 'Study week', start: { date: '2026-12-07' }, end: { date: '2026-12-08' } }], W0, W1, 1);
   assert.strictEqual(C.studyBlocks(s).length, 0);
 });
+
+test('categories: study / work / personal / all-day / overrides / calendar-wide', () => {
+  const s = base();
+  s.subjects.m = { id: 'm', name: 'Mathematics', aliases: '', color: '#fff', updatedAt: 1 };
+  C.reconcileCalendar(s, CAL, [
+    gev('a', 'Study physics', '2026-12-07T10:00:00', '2026-12-07T12:00:00'),
+    gev('b', 'Werk', '2026-12-07T13:00:00', '2026-12-07T18:00:00'),
+    gev('c', 'Driving lesson', '2026-12-07T19:00:00', '2026-12-07T20:00:00'),
+    gev('d', 'Mathematics', '2026-12-08T10:00:00', '2026-12-08T11:00:00'),
+    { id: 'e', summary: 'Birthday', start: { date: '2026-12-09' }, end: { date: '2026-12-10' } },
+  ], W0, W1, 1);
+  const cat = k => C.eventCategory(s, s.calEvents['primary|' + k]);
+  assert.deepStrictEqual(['a', 'b', 'c', 'd', 'e'].map(cat), ['study', 'work', 'personal', 'study', 'allday']);
+  const ws = Date.parse('2026-12-07T00:00:00'), we = Date.parse('2026-12-14T00:00:00');
+  assert.strictEqual(C.scheduledMs(s, ws, we, 'work'), 5 * 3600000);
+  assert.strictEqual(C.scheduledMs(s, ws, we, 'personal'), 1 * 3600000);
+  assert.strictEqual(C.scheduledMs(s, ws, we, 'study'), 3 * 3600000);
+  s.eventMeta['primary|c'] = { category: 'work', updatedAt: 2 };
+  assert.strictEqual(cat('c'), 'work');
+  s.eventMeta['primary|a'] = { category: 'ignore', updatedAt: 2 };
+  assert.strictEqual(C.agenda(s, ws, we).some(e => e.key === 'primary|a'), false);
+  s.settings.calendars[CAL].category = 'work';
+  assert.strictEqual(cat('d'), 'work');
+  // legacy fields still honoured
+  const t = base(); t.settings.calendars[CAL].allStudy = true;
+  C.reconcileCalendar(t, CAL, [gev('x', 'Gym', '2026-12-07T10:00:00', '2026-12-07T11:00:00')], W0, W1, 1);
+  assert.strictEqual(C.eventCategory(t, t.calEvents['primary|x']), 'study');
+});
