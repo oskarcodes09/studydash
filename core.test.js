@@ -1,0 +1,193 @@
+const test = require('node:test');
+const assert = require('node:assert');
+const C = require('../core.js');
+
+const CAL = 'primary';
+function gev(id, summary, start, end, extra) {
+  return Object.assign({ id, summary, start: { dateTime: start }, end: { dateTime: end }, status: 'confirmed' }, extra || {});
+}
+function base() {
+  const s = C.emptyState();
+  s.settings.calendars[CAL] = { name: 'Me', sync: true, allStudy: false };
+  return s;
+}
+const W0 = Date.parse('2026-11-30T00:00:00'), W1 = Date.parse('2027-01-30T00:00:00');
+
+test('starts empty', () => {
+  const s = C.emptyState();
+  for (const c of C.COLLECTIONS) assert.deepStrictEqual(s[c], {});
+});
+
+test('import: no duplicates on repeated sync', () => {
+  const s = base();
+  const items = [gev('a1', 'Study Mathematics', '2026-12-07T16:00:00', '2026-12-07T18:00:00')];
+  assert.strictEqual(C.reconcileCalendar(s, CAL, items, W0, W1, 1).added, 1);
+  const r2 = C.reconcileCalendar(s, CAL, items, W0, W1, 2);
+  assert.deepStrictEqual(r2, { added: 0, updated: 0, removed: 0 });
+  assert.strictEqual(Object.keys(s.calEvents).length, 1);
+  assert.strictEqual(C.studyBlocks(s).length, 1);
+  assert.strictEqual(s.calEvents['primary|a1'].updatedAt, 1, 'unchanged event must not churn updatedAt');
+});
+
+test('import: changed event updates in place; completion survives', () => {
+  const s = base();
+  C.reconcileCalendar(s, CAL, [gev('a1', 'Study Physics', '2026-12-07T19:00:00', '2026-12-07T20:30:00')], W0, W1, 1);
+  s.eventMeta['primary|a1'] = { completed: true, completedAt: 5, updatedAt: 5 };
+  const r = C.reconcileCalendar(s, CAL, [gev('a1', 'Study Physics', '2026-12-07T19:00:00', '2026-12-07T21:00:00')], W0, W1, 6);
+  assert.strictEqual(r.updated, 1);
+  const b = C.studyBlocks(s)[0];
+  assert.strictEqual(b.plannedMs, 2 * 3600000);
+  assert.strictEqual(b.completed, true);
+});
+
+test('deleted event: incomplete hidden, completed kept as history', () => {
+  const s = base();
+  const a = gev('a', 'Study Maths', '2026-12-07T16:00:00', '2026-12-07T18:00:00');
+  const b = gev('b', 'Study Physics', '2026-12-08T16:00:00', '2026-12-08T18:00:00');
+  C.reconcileCalendar(s, CAL, [a, b], W0, W1, 1);
+  s.eventMeta['primary|a'] = { completed: true, completedAt: 2, updatedAt: 2 };
+  const r = C.reconcileCalendar(s, CAL, [], W0, W1, 3); // both gone from Google
+  assert.strictEqual(r.removed, 2);
+  assert.strictEqual(Object.keys(s.calEvents).length, 2, 'records never hard-deleted');
+  const blocks = C.studyBlocks(s);
+  assert.strictEqual(blocks.length, 1);
+  assert.strictEqual(blocks[0].key, 'primary|a');
+  assert.strictEqual(blocks[0].removed, true);
+});
+
+test('event outside sync window is not marked removed', () => {
+  const s = base();
+  C.reconcileCalendar(s, CAL, [gev('old', 'Study', '2026-01-05T10:00:00', '2026-01-05T11:00:00')], 0, W1, 1);
+  C.reconcileCalendar(s, CAL, [], W0, W1, 2);
+  assert.strictEqual(s.calEvents['primary|old'].status, 'active');
+});
+
+test('cancelled status marks removed; reappearing event restores', () => {
+  const s = base();
+  const e = gev('x', 'Study', '2026-12-07T10:00:00', '2026-12-07T11:00:00');
+  C.reconcileCalendar(s, CAL, [e], W0, W1, 1);
+  C.reconcileCalendar(s, CAL, [{ id: 'x', status: 'cancelled' }], W0, W1, 2);
+  assert.strictEqual(s.calEvents['primary|x'].status, 'removed');
+  C.reconcileCalendar(s, CAL, [e], W0, W1, 3);
+  assert.strictEqual(s.calEvents['primary|x'].status, 'active');
+});
+
+test('detection: keywords, subjects, overrides, calendar-wide, word boundaries', () => {
+  const s = base();
+  s.subjects.m = { id: 'm', name: 'Mathematics', aliases: 'Wiskunde, Math', color: '#fff', updatedAt: 1 };
+  C.reconcileCalendar(s, CAL, [
+    gev('1', 'Wiskunde', '2026-12-07T16:00:00', '2026-12-07T18:00:00'),
+    gev('2', 'Dentist', '2026-12-07T09:00:00', '2026-12-07T10:00:00'),
+    gev('3', 'Studiekeuze open dag', '2026-12-07T11:00:00', '2026-12-07T12:00:00'),
+    gev('4', 'Leren: Physics', '2026-12-07T19:00:00', '2026-12-07T20:30:00'),
+  ], W0, W1, 1);
+  const ev = k => s.calEvents['primary|' + k];
+  assert.strictEqual(C.isStudyEvent(s, ev('1')), true);
+  assert.strictEqual(C.subjectIdForEvent(s, ev('1')), 'm');
+  assert.strictEqual(C.isStudyEvent(s, ev('2')), false);
+  assert.strictEqual(C.isStudyEvent(s, ev('3')), false, '"studie" must not match inside "Studiekeuze"');
+  assert.strictEqual(C.isStudyEvent(s, ev('4')), true);
+  s.eventMeta['primary|2'] = { studyOverride: 'study', updatedAt: 2 };
+  assert.strictEqual(C.isStudyEvent(s, ev('2')), true);
+  s.eventMeta['primary|1'] = { studyOverride: 'notstudy', updatedAt: 2 };
+  assert.strictEqual(C.isStudyEvent(s, ev('1')), false);
+  s.settings.calendars[CAL].allStudy = true;
+  assert.strictEqual(C.isStudyEvent(s, ev('3')), true);
+});
+
+test('unselected calendar is hidden but kept', () => {
+  const s = base();
+  C.reconcileCalendar(s, CAL, [gev('1', 'Study', '2026-12-07T16:00:00', '2026-12-07T18:00:00')], W0, W1, 1);
+  s.settings.calendars[CAL].sync = false;
+  assert.strictEqual(C.studyBlocks(s).length, 0);
+  assert.strictEqual(Object.keys(s.calEvents).length, 1);
+});
+
+test('guess subject name and auto-create (deduped)', () => {
+  assert.strictEqual(C.guessSubjectName('Study: Mathematics', ['study']), 'Mathematics');
+  assert.strictEqual(C.guessSubjectName('Leren – Physics', ['leren']), 'Physics');
+  assert.strictEqual(C.guessSubjectName('Study', ['study']), '');
+  const s = base();
+  s.settings.autoCreateSubjects = true;
+  C.reconcileCalendar(s, CAL, [
+    gev('1', 'Study: Mathematics', '2026-12-07T16:00:00', '2026-12-07T18:00:00'),
+    gev('2', 'Study - mathematics', '2026-12-08T16:00:00', '2026-12-08T18:00:00'),
+  ], W0, W1, 1);
+  assert.strictEqual(C.autoCreateSubjects(s, 1), 1);
+  assert.strictEqual(C.studyBlocks(s).every(b => b.subjectId), true);
+});
+
+test('planned vs actual never double counted', () => {
+  const s = base();
+  C.reconcileCalendar(s, CAL, [gev('1', 'Study', '2026-12-07T16:00:00', '2026-12-07T18:00:00')], W0, W1, 1);
+  s.eventMeta['primary|1'] = { completed: true, completedAt: 9, updatedAt: 9 };
+  s.sessions.s1 = { id: 's1', start: Date.parse('2026-12-07T16:00:00'), end: Date.parse('2026-12-07T17:30:00'), taskRef: 'cal:primary|1', updatedAt: 9 };
+  const ws = C.startOfWeek(Date.parse('2026-12-07T12:00:00'), 1);
+  const e = C.efficiency(s, ws, C.addDays(ws, 7), Date.parse('2026-12-10T00:00:00'));
+  assert.strictEqual(e.planned, 2 * 3600000);
+  assert.strictEqual(e.actual, 1.5 * 3600000);
+  assert.strictEqual(e.completed, 1);
+  assert.strictEqual(e.missed, 0);
+});
+
+test('missed = past and not completed', () => {
+  const s = base();
+  C.reconcileCalendar(s, CAL, [gev('1', 'Study', '2026-12-07T16:00:00', '2026-12-07T18:00:00')], W0, W1, 1);
+  const ws = C.startOfWeek(Date.parse('2026-12-07T12:00:00'), 1);
+  assert.strictEqual(C.efficiency(s, ws, C.addDays(ws, 7), Date.parse('2026-12-09T00:00:00')).missed, 1);
+});
+
+test('merge: per-record LWW, tombstones, settings, convergence', () => {
+  const a = C.emptyState(), b = C.emptyState();
+  a.tasks.t1 = { id: 't1', title: 'A', updatedAt: 10 };
+  b.tasks.t1 = { id: 't1', title: 'B', updatedAt: 20 };
+  a.tasks.t2 = { id: 't2', title: 'only A', updatedAt: 5 };
+  b.sessions.s1 = { id: 's1', start: 1, end: 2, updatedAt: 3 };
+  a.sessions.s1 = { id: 's1', start: 1, end: 2, deleted: true, updatedAt: 4 };
+  b.settings.weeklyTargetHours = 20; b.settings.updatedAt = 7;
+  const ab = C.mergeState(a, b), ba = C.mergeState(b, a);
+  assert.strictEqual(ab.tasks.t1.title, 'B');
+  assert.strictEqual(ab.tasks.t2.title, 'only A');
+  assert.strictEqual(ab.sessions.s1.deleted, true);
+  assert.strictEqual(ab.settings.weeklyTargetHours, 20);
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(ab)), JSON.parse(JSON.stringify(ba)), 'merge is commutative');
+});
+
+test('merge: override on device A survives calendar sync on device B', () => {
+  const a = base(), b = base();
+  const items = [gev('1', 'Dentist', '2026-12-07T09:00:00', '2026-12-07T10:00:00')];
+  C.reconcileCalendar(a, CAL, items, W0, W1, 1);
+  a.eventMeta['primary|1'] = { studyOverride: 'study', updatedAt: 2 };
+  C.reconcileCalendar(b, CAL, [Object.assign({}, items[0], { summary: 'Dentist!' })], W0, W1, 3);
+  const m = C.mergeState(a, b);
+  assert.strictEqual(m.calEvents['primary|1'].summary, 'Dentist!');
+  assert.strictEqual(C.isStudyEvent(m, m.calEvents['primary|1']), true);
+});
+
+test('week tasks + completion percentage', () => {
+  const s = base();
+  C.reconcileCalendar(s, CAL, [
+    gev('1', 'Study', '2026-12-07T16:00:00', '2026-12-07T18:00:00'),
+    gev('2', 'Study', '2026-12-08T16:00:00', '2026-12-08T18:00:00'),
+  ], W0, W1, 1);
+  s.eventMeta['primary|1'] = { completed: true, completedAt: 1, updatedAt: 1 };
+  s.tasks.t = { id: 't', title: 'Essay', type: 'assignment', due: Date.parse('2026-12-09T12:00:00'), updatedAt: 1 };
+  const ws = C.startOfWeek(Date.parse('2026-12-07T12:00:00'), 1);
+  const w = C.weekTasks(s, ws, Date.parse('2026-12-08T00:00:00'));
+  assert.strictEqual(w.total, 3);
+  assert.strictEqual(w.done, 1);
+  assert.strictEqual(w.pct, 33);
+});
+
+test('exam progress', () => {
+  assert.strictEqual(C.examProgress({ topics: [], progress: 40 }).pct, 40);
+  const p = C.examProgress({ topics: [{ status: 'revised' }, { status: 'in_progress' }, { status: 'needs_revision' }, { status: 'revised' }] });
+  assert.strictEqual(p.pct, 50);
+  assert.strictEqual(p.counts.needs_revision, 1);
+});
+
+test('all-day events are not auto-detected', () => {
+  const s = base();
+  C.reconcileCalendar(s, CAL, [{ id: 'd', summary: 'Study week', start: { date: '2026-12-07' }, end: { date: '2026-12-08' } }], W0, W1, 1);
+  assert.strictEqual(C.studyBlocks(s).length, 0);
+});

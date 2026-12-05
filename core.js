@@ -1,0 +1,328 @@
+/* StudyDash core logic — pure functions, no DOM. Used by app.js and by tests (Node). */
+(function (root) {
+  'use strict';
+
+  const DAY = 86400000;
+  const COLLECTIONS = ['subjects', 'calEvents', 'eventMeta', 'tasks', 'sessions', 'exams'];
+  const PALETTE = ['#818cf8', '#2dd4bf', '#f472b6', '#fbbf24', '#60a5fa', '#a78bfa', '#34d399', '#fb7185', '#f97316', '#22d3ee'];
+  const TOPIC_STATUSES = ['not_started', 'in_progress', 'revised', 'needs_revision'];
+
+  function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 9); }
+
+  function emptyState() {
+    return {
+      schema: 1,
+      settings: {
+        weeklyTargetHours: 0,
+        weekStartsOn: 1, // Monday
+        // Detection rules, not data. Editable in Settings.
+        keywords: ['study', 'studie', 'studeren', 'leren', 'lernen', 'revision', 'huiswerk', 'homework', '#study'],
+        calendars: {},       // calendarId -> { name, color, sync, allStudy }
+        autoCreateSubjects: false,
+        writeBack: false,    // allow explicit "mark done in Google Calendar"
+        authMode: 'popup',   // 'popup' | 'redirect'
+        updatedAt: 0
+      },
+      subjects: {},  // id -> {id,name,color,aliases,updatedAt,deleted}
+      calEvents: {}, // key -> Google event cache (written only by calendar sync)
+      eventMeta: {}, // key -> user data about an event: completion, override, subject, notes
+      tasks: {},     // id -> manual tasks
+      sessions: {},  // id -> actual study sessions
+      exams: {},     // id -> exams
+      timer: null,   // {subjectId, taskRef, startedAt} or null
+      timerUpdatedAt: 0,
+      meta: { lastCalendarSync: 0 }
+    };
+  }
+
+  /* ---------- Merge (per-record last-writer-wins with tombstones) ---------- */
+  function newer(a, b) {
+    const ta = (a && a.updatedAt) || 0, tb = (b && b.updatedAt) || 0;
+    if (tb !== ta) return tb > ta ? b : a;
+    // deterministic tie-break so every device converges to the same value
+    return JSON.stringify(b) > JSON.stringify(a) ? b : a;
+  }
+  function mergeMap(a, b) {
+    const out = Object.assign({}, a || {});
+    for (const k of Object.keys(b || {})) out[k] = out[k] ? newer(out[k], b[k]) : b[k];
+    return out;
+  }
+  function normalize(s) {
+    const base = emptyState();
+    if (!s || typeof s !== 'object') return base;
+    const out = Object.assign(base, s);
+    out.settings = Object.assign(emptyState().settings, s.settings || {});
+    for (const c of COLLECTIONS) out[c] = Object.assign({}, s[c] || {});
+    out.meta = Object.assign({ lastCalendarSync: 0 }, s.meta || {});
+    return out;
+  }
+  function mergeState(local, remote) {
+    local = normalize(local);
+    if (!remote) return local;
+    remote = normalize(remote);
+    const out = normalize(local);
+    for (const c of COLLECTIONS) out[c] = mergeMap(local[c], remote[c]);
+    out.settings = (remote.settings.updatedAt || 0) > (local.settings.updatedAt || 0) ? remote.settings : local.settings;
+    if ((remote.timerUpdatedAt || 0) > (local.timerUpdatedAt || 0)) { out.timer = remote.timer; out.timerUpdatedAt = remote.timerUpdatedAt; }
+    out.meta.lastCalendarSync = Math.max(local.meta.lastCalendarSync || 0, remote.meta.lastCalendarSync || 0);
+    return out;
+  }
+
+  /* ---------- Dates ---------- */
+  function startOfDay(t) { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); }
+  function addDays(t, n) { const d = new Date(t); d.setDate(d.getDate() + n); return d.getTime(); }
+  function startOfWeek(t, weekStartsOn) {
+    const d = new Date(startOfDay(t));
+    const diff = (d.getDay() - (weekStartsOn == null ? 1 : weekStartsOn) + 7) % 7;
+    d.setDate(d.getDate() - diff);
+    return d.getTime();
+  }
+  function startOfMonth(t) { const d = new Date(t); d.setHours(0, 0, 0, 0); d.setDate(1); return d.getTime(); }
+  function overlap(s, e, rs, re) { return Math.max(0, Math.min(e, re) - Math.max(s, rs)); }
+  function daysUntil(t, from) { return Math.round((startOfDay(t) - startOfDay(from == null ? Date.now() : from)) / DAY); }
+
+  /* ---------- Calendar import ---------- */
+  function eventKey(calendarId, eventId) { return calendarId + '|' + eventId; }
+
+  function parseGEvent(calendarId, ev) {
+    const allDay = !ev.start.dateTime;
+    const start = allDay ? new Date(ev.start.date + 'T00:00:00').getTime() : Date.parse(ev.start.dateTime);
+    const end = allDay ? new Date(ev.end.date + 'T00:00:00').getTime() : Date.parse(ev.end.dateTime);
+    return {
+      key: eventKey(calendarId, ev.id), calendarId, eventId: ev.id,
+      summary: ev.summary || '(no title)',
+      description: (ev.description || '').slice(0, 600),
+      start, end, allDay,
+      htmlLink: ev.htmlLink || '',
+      recurringEventId: ev.recurringEventId || ''
+    };
+  }
+  function hashEvent(r) { return [r.summary, r.description, r.start, r.end, r.allDay, r.htmlLink].join('\u0001'); }
+
+  /**
+   * Reconcile one calendar's fetched events for the window [winStart, winEnd).
+   * - New events are added; changed events updated (keyed by calendar+event ID => no duplicates).
+   * - Cancelled events, or known events missing from the window, are marked 'removed' (never hard-deleted),
+   *   so completion history in eventMeta survives.
+   */
+  function reconcileCalendar(state, calendarId, items, winStart, winEnd, t) {
+    t = t || Date.now();
+    const res = { added: 0, updated: 0, removed: 0 };
+    const seen = new Set();
+    for (const ev of items || []) {
+      if (!ev || !ev.id) continue;
+      const key = eventKey(calendarId, ev.id);
+      const existing = state.calEvents[key];
+      if (ev.status === 'cancelled') {
+        if (existing && existing.status !== 'removed') {
+          state.calEvents[key] = Object.assign({}, existing, { status: 'removed', removedAt: t, updatedAt: t });
+          res.removed++;
+        }
+        seen.add(key);
+        continue;
+      }
+      if (!ev.start || !ev.end) continue;
+      const rec = parseGEvent(calendarId, ev);
+      rec.hash = hashEvent(rec);
+      rec.status = 'active';
+      seen.add(key);
+      if (!existing) { rec.updatedAt = t; state.calEvents[key] = rec; res.added++; }
+      else if (existing.hash !== rec.hash || existing.status !== 'active') {
+        rec.updatedAt = t; state.calEvents[key] = rec; res.updated++;
+      }
+    }
+    for (const key of Object.keys(state.calEvents)) {
+      const e = state.calEvents[key];
+      if (e.calendarId !== calendarId || e.status !== 'active' || seen.has(key)) continue;
+      if (e.end > winStart && e.start < winEnd) {
+        state.calEvents[key] = Object.assign({}, e, { status: 'removed', removedAt: t, updatedAt: t });
+        res.removed++;
+      }
+    }
+    return res;
+  }
+
+  /* ---------- Detection & subjects ---------- */
+  function escapeRe(s) { return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
+  function containsWord(text, word) {
+    word = (word || '').trim().toLowerCase();
+    if (!word) return false;
+    if (!/^[\p{L}\p{N}]/u.test(word) || !/[\p{L}\p{N}]$/u.test(word)) return text.toLowerCase().includes(word);
+    return new RegExp('(^|[^\\p{L}\\p{N}])' + escapeRe(word) + '($|[^\\p{L}\\p{N}])', 'iu').test(text);
+  }
+  function liveSubjects(state) { return Object.values(state.subjects).filter(s => !s.deleted); }
+  function subjectNames(s) {
+    return [s.name].concat((s.aliases || '').split(',')).map(x => x.trim()).filter(Boolean);
+  }
+  function matchSubject(state, text) {
+    let best = null, bestLen = 0;
+    for (const s of liveSubjects(state)) {
+      for (const n of subjectNames(s)) {
+        if (n.length > bestLen && containsWord(text || '', n)) { best = s; bestLen = n.length; }
+      }
+    }
+    return best;
+  }
+  function isStudyEvent(state, ev) {
+    const m = state.eventMeta[ev.key];
+    if (m && m.studyOverride === 'study') return true;
+    if (m && m.studyOverride === 'notstudy') return false;
+    const cal = state.settings.calendars[ev.calendarId];
+    if (cal && cal.allStudy) return true;
+    if (ev.allDay) return false;
+    const text = ev.summary + ' ' + (ev.description || '');
+    if ((state.settings.keywords || []).some(k => containsWord(text, k))) return true;
+    return !!matchSubject(state, ev.summary);
+  }
+  function subjectIdForEvent(state, ev) {
+    const m = state.eventMeta[ev.key];
+    if (m && m.subjectId && state.subjects[m.subjectId] && !state.subjects[m.subjectId].deleted) return m.subjectId;
+    const s = matchSubject(state, ev.summary) || matchSubject(state, ev.description || '');
+    return s ? s.id : null;
+  }
+  /** "Study: Mathematics" -> "Mathematics" (strips detection keywords and separators). */
+  function guessSubjectName(summary, keywords) {
+    let s = ' ' + (summary || '') + ' ';
+    for (const k of keywords || []) {
+      if (!k) continue;
+      s = s.replace(new RegExp('(^|[^\\p{L}\\p{N}])' + escapeRe(k.trim()) + '(?=$|[^\\p{L}\\p{N}])', 'giu'), '$1');
+    }
+    s = s.replace(/[#:\-–—|•·()[\]]+/g, ' ').replace(/\s+/g, ' ').trim();
+    return s.length >= 2 && s.length <= 40 ? s : '';
+  }
+  function autoCreateSubjects(state, t) {
+    if (!state.settings.autoCreateSubjects) return 0;
+    let n = 0;
+    for (const ev of Object.values(state.calEvents)) {
+      if (ev.status !== 'active' || !calendarSynced(state, ev.calendarId) || !isStudyEvent(state, ev)) continue;
+      if (subjectIdForEvent(state, ev)) continue;
+      const name = guessSubjectName(ev.summary, state.settings.keywords);
+      if (!name) continue;
+      if (liveSubjects(state).some(s => s.name.toLowerCase() === name.toLowerCase())) continue;
+      const id = uid();
+      state.subjects[id] = { id, name, color: PALETTE[liveSubjects(state).length % PALETTE.length], aliases: '', updatedAt: t || Date.now() };
+      n++;
+    }
+    return n;
+  }
+  function calendarSynced(state, calendarId) {
+    const c = state.settings.calendars[calendarId];
+    return !!(c && c.sync);
+  }
+
+  /* ---------- Derived views ---------- */
+  /** Study blocks from Google Calendar as tasks. Removed events stay only if completed (history). */
+  function studyBlocks(state, opts) {
+    opts = opts || {};
+    const out = [];
+    for (const ev of Object.values(state.calEvents)) {
+      if (!calendarSynced(state, ev.calendarId)) continue;
+      if (!isStudyEvent(state, ev)) continue;
+      const m = state.eventMeta[ev.key] || {};
+      if (ev.status === 'removed' && !m.completed && !opts.includeRemoved) continue;
+      if (m.dismissed && ev.status === 'removed') continue;
+      out.push({
+        ref: 'cal:' + ev.key, key: ev.key, kind: 'calendar', title: ev.summary,
+        subjectId: subjectIdForEvent(state, ev), start: ev.start, end: ev.end,
+        plannedMs: Math.max(0, ev.end - ev.start), completed: !!m.completed, completedAt: m.completedAt || 0,
+        notes: m.notes || '', removed: ev.status === 'removed', htmlLink: ev.htmlLink, gcalMarked: !!m.gcalMarked
+      });
+    }
+    return out.sort((a, b) => a.start - b.start);
+  }
+  function nonStudyEvents(state, from, to) {
+    return Object.values(state.calEvents).filter(ev =>
+      ev.status === 'active' && calendarSynced(state, ev.calendarId) && !isStudyEvent(state, ev) && ev.end > from && ev.start < to
+    ).sort((a, b) => a.start - b.start);
+  }
+  function manualTasks(state) {
+    return Object.values(state.tasks).filter(t => !t.deleted).map(t => ({
+      ref: 'task:' + t.id, id: t.id, kind: t.type || 'other', title: t.title, subjectId: t.subjectId || null,
+      due: t.due || 0, completed: !!t.completed, completedAt: t.completedAt || 0, notes: t.notes || ''
+    }));
+  }
+  function liveSessions(state) {
+    return Object.values(state.sessions).filter(s => !s.deleted && s.end > s.start).sort((a, b) => b.start - a.start);
+  }
+  /** Tasks belonging to week [ws, ws+7d). Manual tasks without deadline belong to the current week. */
+  function weekTasks(state, ws, nowT) {
+    const we = addDays(ws, 7);
+    nowT = nowT || Date.now();
+    const cal = studyBlocks(state).filter(b => b.start >= ws && b.start < we);
+    const isCurrent = nowT >= ws && nowT < we;
+    const man = manualTasks(state).filter(t => t.due ? (t.due >= ws && t.due < we) :
+      (isCurrent ? (!t.completed || (t.completedAt >= ws && t.completedAt < we)) : (t.completed && t.completedAt >= ws && t.completedAt < we)));
+    const all = cal.concat(man);
+    const done = all.filter(x => x.completed).length;
+    return { items: all, done, total: all.length, pct: all.length ? Math.round(done / all.length * 100) : 0 };
+  }
+  function actualMs(state, from, to, subjectId) {
+    let ms = 0;
+    for (const s of liveSessions(state)) {
+      if (subjectId !== undefined && (s.subjectId || null) !== subjectId) continue;
+      ms += overlap(s.start, s.end, from, to);
+    }
+    return ms;
+  }
+  function plannedMs(state, from, to, subjectId) {
+    let ms = 0;
+    for (const b of studyBlocks(state)) {
+      if (subjectId !== undefined && b.subjectId !== subjectId) continue;
+      ms += overlap(b.start, b.end, from, to);
+    }
+    return ms;
+  }
+  function efficiency(state, from, to, nowT) {
+    nowT = nowT || Date.now();
+    const blocks = studyBlocks(state).filter(b => b.start >= from && b.start < to);
+    const completed = blocks.filter(b => b.completed).length;
+    const missed = blocks.filter(b => !b.completed && b.end <= nowT).length;
+    const upcoming = blocks.filter(b => !b.completed && b.end > nowT).length;
+    const planned = plannedMs(state, from, to);
+    const actual = actualMs(state, from, to);
+    return { planned, actual, completed, missed, upcoming, total: blocks.length, ratio: planned ? actual / planned : null };
+  }
+  function bySubject(state, from, to) {
+    const map = new Map();
+    for (const s of liveSessions(state)) {
+      const ms = overlap(s.start, s.end, from, to);
+      if (!ms) continue;
+      const k = s.subjectId || null;
+      map.set(k, (map.get(k) || 0) + ms);
+    }
+    return [...map.entries()].map(([subjectId, ms]) => ({ subjectId, ms })).sort((a, b) => b.ms - a.ms);
+  }
+  function upcomingExams(state, nowT) {
+    const today = startOfDay(nowT || Date.now());
+    return Object.values(state.exams).filter(e => !e.deleted && e.date && e.date >= today).sort((a, b) => a.date - b.date);
+  }
+  function examProgress(exam) {
+    const topics = exam.topics || [];
+    if (!topics.length) return { pct: Math.round(exam.progress || 0), counts: null };
+    const counts = { not_started: 0, in_progress: 0, revised: 0, needs_revision: 0 };
+    for (const t of topics) counts[t.status in counts ? t.status : 'not_started']++;
+    return { pct: Math.round(counts.revised / topics.length * 100), counts, total: topics.length };
+  }
+
+  /* ---------- Export ---------- */
+  function sessionsCsv(state) {
+    const q = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
+    const rows = [['start', 'end', 'minutes', 'subject', 'notes']];
+    for (const s of liveSessions(state).slice().reverse()) {
+      const sub = s.subjectId && state.subjects[s.subjectId] ? state.subjects[s.subjectId].name : '';
+      rows.push([new Date(s.start).toISOString(), new Date(s.end).toISOString(), Math.round((s.end - s.start) / 60000), sub, s.notes || '']);
+    }
+    return rows.map(r => r.map(q).join(',')).join('\n');
+  }
+
+  const api = {
+    DAY, COLLECTIONS, PALETTE, TOPIC_STATUSES, uid, emptyState, normalize, mergeState, mergeMap,
+    startOfDay, addDays, startOfWeek, startOfMonth, overlap, daysUntil,
+    eventKey, parseGEvent, reconcileCalendar, containsWord, matchSubject, isStudyEvent, subjectIdForEvent,
+    guessSubjectName, autoCreateSubjects, calendarSynced, liveSubjects,
+    studyBlocks, nonStudyEvents, manualTasks, liveSessions, weekTasks, actualMs, plannedMs, efficiency, bySubject,
+    upcomingExams, examProgress, sessionsCsv
+  };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  else root.Core = api;
+})(typeof self !== 'undefined' ? self : this);
