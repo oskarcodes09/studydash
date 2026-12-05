@@ -6,3 +6,4 @@
  */
 window.STUDYDASH_CONFIG = {
   googleClientId: '808563317662-3vbik9521t9ob41g32htrrboflrn27b0.apps.googleusercontent.com'
+};
