@@ -3,7 +3,7 @@
   'use strict';
 
   const DAY = 86400000;
-  const COLLECTIONS = ['subjects', 'calEvents', 'eventMeta', 'tasks', 'sessions', 'exams'];
+  const COLLECTIONS = ['subjects', 'calEvents', 'eventMeta', 'tasks', 'sessions', 'exams', 'habits', 'habitLogs', 'inbox'];
   const PALETTE = ['#818cf8', '#2dd4bf', '#f472b6', '#fbbf24', '#60a5fa', '#a78bfa', '#34d399', '#fb7185', '#f97316', '#22d3ee'];
   const TOPIC_STATUSES = ['not_started', 'in_progress', 'revised', 'needs_revision'];
 
@@ -41,6 +41,9 @@
       tasks: {},     // id -> manual tasks
       sessions: {},  // id -> actual study sessions
       exams: {},     // id -> exams
+      habits: {},    // id -> habit definition
+      habitLogs: {}, // 'habitId|YYYY-MM-DD' -> completion (deleted:true = unchecked)
+      inbox: {},     // id -> someday / personal reminder
       timer: null,   // {subjectId, taskRef, startedAt} or null
       timerUpdatedAt: 0,
       meta: { lastCalendarSync: 0 }
@@ -366,6 +369,107 @@
     return { pct: Math.round(counts.revised / topics.length * 100), counts, total: topics.length };
   }
 
+  /* ---------- Habits ---------- */
+  const pad2 = n => String(n).padStart(2, '0');
+  function dayKey(t) { const d = new Date(t); return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()); }
+  function fromDayKey(k) { return new Date(k + 'T00:00:00').getTime(); }
+  const POINTS = { full: 10, tiny: 6 };   // the minimum version still counts: consistency over perfection
+  const STAGES = [[0, 'Dust'], [5, 'Spark'], [20, 'Protostar'], [60, 'Star'], [150, 'System'], [350, 'Constellation'], [800, 'Galaxy']];
+  const MOONS = [10, 30, 75, 150, 300, 600];
+
+  function liveHabits(state, opts) {
+    opts = opts || {};
+    return Object.values(state.habits || {}).filter(h => !h.deleted && (opts.all || h.status !== 'archived'))
+      .sort((a, b) => (a.order || a.createdAt || 0) - (b.order || b.createdAt || 0));
+  }
+  function habitLog(state, hid, key) { const l = (state.habitLogs || {})[hid + '|' + key]; return l && !l.deleted ? l : null; }
+  function habitLogs(state, hid) { return Object.values(state.habitLogs || {}).filter(l => !l.deleted && l.habitId === hid); }
+  function habitStart(h) { return startOfDay(h.startDate ? fromDayKey(h.startDate) : (h.createdAt || 0)); }
+  /** Is this habit expected on this day? Weekly and one-time habits are flexible (any day). */
+  function habitScheduledOn(state, h, t, weekStartsOn) {
+    if (h.status !== 'active' || startOfDay(t) < habitStart(h)) return false;
+    const dow = new Date(t).getDay();
+    if (h.type === 'weekdays') return (h.days || []).includes(dow);
+    if (h.type === 'weekly') return weekCount(state, h, t, weekStartsOn) < (h.perWeek || 1) || !!habitLog(state, h.id, dayKey(t));
+    if (h.type === 'once') return habitLogs(state, h.id).length === 0 || !!habitLog(state, h.id, dayKey(t));
+    return true; // daily
+  }
+  function weekCount(state, h, t, weekStartsOn) {
+    const ws = startOfWeek(t, weekStartsOn); let n = 0;
+    for (let i = 0; i < 7; i++) if (habitLog(state, h.id, dayKey(addDays(ws, i)))) n++;
+    return n;
+  }
+  /**
+   * Consistency over the last `days` days (default 28), as a share of opportunities.
+   * Today only counts once done, so an unfinished today never lowers the number.
+   * Weekly habits count per week against their weekly target (capped).
+   */
+  function habitConsistency(state, h, nowT, days, weekStartsOn) {
+    nowT = nowT || Date.now(); days = days || 28;
+    const today = startOfDay(nowT), from = Math.max(habitStart(h), addDays(today, -(days - 1)));
+    if (from > today) return { done: 0, of: 0, pct: null };
+    let done = 0, of = 0;
+    if (h.type === 'weekly') {
+      const per = h.perWeek || 1;
+      for (let w = startOfWeek(from, weekStartsOn); w <= today; w = addDays(w, 7)) {
+        let n = 0; for (let i = 0; i < 7; i++) { const d = addDays(w, i); if (d >= from && d <= today && habitLog(state, h.id, dayKey(d))) n++; }
+        const current = addDays(w, 7) > today;
+        done += Math.min(n, per); of += current ? Math.min(n, per) : per;
+      }
+    } else if (h.type === 'once') {
+      const n = habitLogs(state, h.id).length ? 1 : 0; return { done: n, of: 1, pct: n ? 1 : null };
+    } else {
+      for (let d = from; d <= today; d = addDays(d, 1)) {
+        const dow = new Date(d).getDay();
+        if (h.type === 'weekdays' && !(h.days || []).includes(dow)) continue;
+        const isDone = !!habitLog(state, h.id, dayKey(d));
+        if (d === today && !isDone) continue;
+        of++; if (isDone) done++;
+      }
+    }
+    return { done, of, pct: of ? done / of : null };
+  }
+  /** Gentle progressive-difficulty prompt: consistent for 2+ weeks at the current version. */
+  function levelUpReady(state, h, nowT, weekStartsOn) {
+    nowT = nowT || Date.now();
+    if (h.status !== 'active' || h.type === 'once' || h.levelUpDismissedAt && nowT - h.levelUpDismissedAt < 14 * DAY) return false;
+    if (nowT - Math.max(h.levelSince || 0, habitStart(h)) < 14 * DAY) return false;
+    const c = habitConsistency(state, h, nowT, 14, weekStartsOn);
+    return c.of >= 6 && c.pct >= 0.85;
+  }
+  /** Growth of the personal system: points and completions per category; never decreases with missed days. */
+  function growth(state) {
+    const byCat = {}; let total = 0, points = 0;
+    for (const l of Object.values(state.habitLogs || {})) {
+      if (l.deleted) continue;
+      const h = (state.habits || {})[l.habitId];
+      if (!h || h.deleted) continue;
+      const c = h.category || 'life', p = l.tiny ? POINTS.tiny : POINTS.full;
+      byCat[c] = byCat[c] || { id: c, points: 0, completions: 0 };
+      byCat[c].points += p; byCat[c].completions++;
+      total++; points += p;
+    }
+    let stage = STAGES[0], next = null;
+    for (let i = 0; i < STAGES.length; i++) if (total >= STAGES[i][0]) { stage = STAGES[i]; next = STAGES[i + 1] || null; }
+    for (const c of Object.values(byCat)) {
+      c.moons = MOONS.filter(m => c.completions >= m).length;
+      c.nextMoon = MOONS.find(m => c.completions < m) || null;
+    }
+    return { byCat, total, points, stage: stage[1], stageAt: stage[0], next: next ? { name: next[1], at: next[0] } : null, stars: Math.min(360, Math.floor(total / 2)) };
+  }
+  /* ---------- Inbox (someday) ---------- */
+  function liveInbox(state, status) {
+    return Object.values(state.inbox || {}).filter(i => !i.deleted && (!status || (i.status || 'open') === status));
+  }
+  function inboxReviewDue(state, nowT) {
+    nowT = nowT || Date.now();
+    const open = liveInbox(state, 'open'); const st = state.settings;
+    if (open.length < 3) return false;
+    if (nowT < (st.inboxSnoozeUntil || 0)) return false;
+    if (nowT - (st.lastInboxReview || 0) < 7 * DAY) return false;
+    return open.some(i => nowT - (i.reviewedAt || i.createdAt || 0) > 7 * DAY);
+  }
+
   /* ---------- Export ---------- */
   function sessionsCsv(state) {
     const q = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
@@ -384,7 +488,9 @@
     eventKey, parseGEvent, reconcileCalendar, containsWord, matchSubject, isStudyEvent, subjectIdForEvent,
     guessSubjectName, autoCreateSubjects, calendarSynced, liveSubjects,
     studyBlocks, nonStudyEvents, manualTasks, liveSessions, weekTasks, actualMs, plannedMs, efficiency, bySubject,
-    upcomingExams, examProgress, sessionsCsv
+    upcomingExams, examProgress, sessionsCsv,
+    habitStartDay: habitStart, dayKey, fromDayKey, POINTS, STAGES, MOONS, liveHabits, habitLog, habitLogs, habitScheduledOn, weekCount, habitConsistency, levelUpReady, growth,
+    liveInbox, inboxReviewDue
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Core = api;

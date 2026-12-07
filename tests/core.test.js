@@ -229,3 +229,88 @@ test('categories: study / school / work / life / private / all-day / overrides /
   const n = C.normalize({ settings: { workKeywords: ['trefcenter'] } });
   assert.deepStrictEqual(n.settings.categories.find(c => c.id === 'work').keywords, ['trefcenter']);
 });
+
+const D0 = Date.parse('2026-12-07T09:00:00'); // Monday
+function hab(id, extra) { return Object.assign({ id, name: id, type: 'daily', status: 'active', category: 'life', createdAt: Date.parse('2026-11-01T08:00:00'), updatedAt: 1 }, extra || {}); }
+function logOn(s, hid, t, tiny) { const k = C.dayKey(t); s.habitLogs[hid + '|' + k] = { key: hid + '|' + k, habitId: hid, date: k, tiny: !!tiny, updatedAt: 1 }; }
+
+test('habits: scheduling for daily / weekdays / weekly / once / paused', () => {
+  const s = C.emptyState();
+  s.habits.d = hab('d'); s.habits.w = hab('w', { type: 'weekdays', days: [1, 3, 5] });
+  s.habits.k = hab('k', { type: 'weekly', perWeek: 2 }); s.habits.o = hab('o', { type: 'once' }); s.habits.p = hab('p', { status: 'paused' });
+  assert.strictEqual(C.habitScheduledOn(s, s.habits.d, D0, 1), true);
+  assert.strictEqual(C.habitScheduledOn(s, s.habits.w, D0, 1), true);                 // Monday
+  assert.strictEqual(C.habitScheduledOn(s, s.habits.w, C.addDays(D0, 1), 1), false);  // Tuesday
+  assert.strictEqual(C.habitScheduledOn(s, s.habits.p, D0, 1), false);
+  logOn(s, 'k', D0); logOn(s, 'k', C.addDays(D0, 1));
+  assert.strictEqual(C.habitScheduledOn(s, s.habits.k, C.addDays(D0, 2), 1), false, 'weekly target met -> not due');
+  assert.strictEqual(C.habitScheduledOn(s, s.habits.o, D0, 1), true);
+  logOn(s, 'o', C.addDays(D0, -3));
+  assert.strictEqual(C.habitScheduledOn(s, s.habits.o, D0, 1), false, 'one-time habit done');
+});
+
+test('habits: consistency ignores unfinished today and never goes negative', () => {
+  const s = C.emptyState();
+  s.habits.d = hab('d', { createdAt: C.addDays(D0, -6) });   // 7 days incl. today
+  for (let i = 6; i >= 1; i -= 2) logOn(s, 'd', C.addDays(D0, -i)); // days -6,-4,-2 done; -5,-3,-1 missed
+  const c = C.habitConsistency(s, s.habits.d, D0, 28, 1);
+  assert.deepStrictEqual([c.done, c.of], [3, 6], 'today not yet done is not counted');
+  logOn(s, 'd', D0);
+  assert.deepStrictEqual([C.habitConsistency(s, s.habits.d, D0, 28, 1).done, C.habitConsistency(s, s.habits.d, D0, 28, 1).of], [4, 7]);
+  // weekly: 2 per week target
+  s.habits.k = hab('k', { type: 'weekly', perWeek: 2, createdAt: Date.parse('2026-11-23T08:00:00') }); // two full weeks + current
+  logOn(s, 'k', Date.parse('2026-11-24T10:00:00')); logOn(s, 'k', Date.parse('2026-11-25T10:00:00')); logOn(s, 'k', Date.parse('2026-11-26T10:00:00')); // 3 (capped to 2)
+  logOn(s, 'k', Date.parse('2026-12-01T10:00:00'));                                                                                                // 1 of 2
+  const k = C.habitConsistency(s, s.habits.k, D0, 28, 1);
+  assert.deepStrictEqual([k.done, k.of], [3, 4], 'current week with 0 done adds nothing');
+});
+
+test('habits: growth accumulates, tiny version still counts, unlocks moons and stages', () => {
+  const s = C.emptyState();
+  s.habits.a = hab('a', { category: 'study' }); s.habits.b = hab('b', { category: 'life' });
+  for (let i = 0; i < 12; i++) logOn(s, 'a', C.addDays(D0, -i), i % 2 === 0);
+  for (let i = 0; i < 9; i++) logOn(s, 'b', C.addDays(D0, -i));
+  const g = C.growth(s);
+  assert.strictEqual(g.total, 21);
+  assert.strictEqual(g.byCat.study.points, 6 * 6 + 6 * 10);
+  assert.strictEqual(g.byCat.study.moons, 1);   // >= 10 completions
+  assert.strictEqual(g.byCat.life.moons, 0);
+  assert.strictEqual(g.stage, 'Protostar');     // >= 20
+  assert.strictEqual(g.next.name, 'Star');
+  // unchecking removes only that completion; archiving keeps progress
+  s.habitLogs['b|' + C.dayKey(D0)].deleted = true;
+  s.habits.b.status = 'archived';
+  assert.strictEqual(C.growth(s).total, 20);
+});
+
+test('habits: level-up suggestion after two consistent weeks', () => {
+  const s = C.emptyState();
+  s.habits.d = hab('d', { createdAt: C.addDays(D0, -20) });
+  for (let i = 1; i <= 14; i++) logOn(s, 'd', C.addDays(D0, -i));
+  assert.strictEqual(C.levelUpReady(s, s.habits.d, D0, 1), true);
+  s.habits.d.levelSince = C.addDays(D0, -3);
+  assert.strictEqual(C.levelUpReady(s, s.habits.d, D0, 1), false, 'just levelled up');
+});
+
+test('inbox: review only when items have waited and not reviewed this week', () => {
+  const s = C.emptyState();
+  const old = C.addDays(D0, -10);
+  for (const id of ['a', 'b', 'c']) s.inbox[id] = { id, title: id, status: 'open', createdAt: old, updatedAt: 1 };
+  assert.strictEqual(C.inboxReviewDue(s, D0), true);
+  s.settings.lastInboxReview = C.addDays(D0, -2);
+  assert.strictEqual(C.inboxReviewDue(s, D0), false);
+  s.settings.lastInboxReview = 0; s.settings.inboxSnoozeUntil = C.addDays(D0, 1);
+  assert.strictEqual(C.inboxReviewDue(s, D0), false);
+  s.settings.inboxSnoozeUntil = 0; s.inbox.c.status = 'done';
+  assert.strictEqual(C.inboxReviewDue(s, D0), false, 'fewer than 3 open items');
+});
+
+test('merge: habits, logs and inbox sync per record', () => {
+  const a = C.emptyState(), b = C.emptyState();
+  a.habits.h = hab('h', { updatedAt: 5 }); logOn(a, 'h', D0);
+  b.inbox.i = { id: 'i', title: 'monitor', status: 'open', createdAt: 1, updatedAt: 2 };
+  b.habitLogs['h|' + C.dayKey(D0)] = { key: 'h|' + C.dayKey(D0), habitId: 'h', date: C.dayKey(D0), deleted: true, updatedAt: 9 };
+  const m = C.mergeState(a, b);
+  assert.ok(m.habits.h && m.inbox.i);
+  assert.strictEqual(C.habitLog(m, 'h', C.dayKey(D0)), null, 'later uncheck wins');
+});
