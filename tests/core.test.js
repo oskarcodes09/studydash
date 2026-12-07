@@ -314,3 +314,43 @@ test('merge: habits, logs and inbox sync per record', () => {
   assert.ok(m.habits.h && m.inbox.i);
   assert.strictEqual(C.habitLog(m, 'h', C.dayKey(D0)), null, 'later uncheck wins');
 });
+
+test('habit formation: estimated automaticity follows repetitions (66-day plateau), missed days do not reset', () => {
+  const s = C.emptyState(); s.habits.d = hab('d');
+  assert.strictEqual(C.estAutomaticity(s, s.habits.d), 0);
+  for (let i = 0; i < 66; i++) logOn(s, 'd', C.addDays(D0, -i * 2));   // 66 reps spread over 132 days
+  assert.ok(Math.abs(C.estAutomaticity(s, s.habits.d) - 0.95) < 1e-9);
+  assert.strictEqual(C.srbaiScore([5, 4, 4, 3]), 4);
+  assert.strictEqual(C.srbaiScore([5, 4]), null);
+});
+
+test('habit formation: self-check due after 3 consistent weeks, not before, not twice in 2 weeks', () => {
+  const s = C.emptyState();
+  s.habits.d = hab('d', { createdAt: C.addDays(D0, -25) });
+  for (let i = 1; i <= 21; i++) if (i % 7) logOn(s, 'd', C.addDays(D0, -i));
+  assert.strictEqual(C.autoCheckDue(s, s.habits.d, D0, 1), true);
+  s.habits.d.autoCheckedAt = C.addDays(D0, -3);
+  assert.strictEqual(C.autoCheckDue(s, s.habits.d, D0, 1), false);
+  s.habits.n = hab('n', { createdAt: C.addDays(D0, -10) });
+  for (let i = 1; i <= 10; i++) logOn(s, 'n', C.addDays(D0, -i));
+  assert.strictEqual(C.autoCheckDue(s, s.habits.n, D0, 1), false, 'too new');
+  s.habits.d.automaticAt = D0; s.habits.d.autoCheckedAt = 0;
+  assert.strictEqual(C.autoCheckDue(s, s.habits.d, D0, 1), false, 'already formed');
+});
+
+test('new habit readiness: max two forming, wait while a new one is < 2 weeks old', () => {
+  const s = C.emptyState();
+  assert.strictEqual(C.newHabitReadiness(s, D0, 1).ready, true, 'no habits -> ready');
+  s.habits.a = hab('a', { createdAt: C.addDays(D0, -5) });
+  let r = C.newHabitReadiness(s, D0, 1);
+  assert.strictEqual(r.ready, false, 'a 5-day-old habit needs attention first');
+  assert.ok(r.waitDays >= 9);
+  s.habits.a.createdAt = C.addDays(D0, -30);
+  for (let i = 1; i <= 28; i++) logOn(s, 'a', C.addDays(D0, -i));
+  assert.strictEqual(C.newHabitReadiness(s, D0, 1).ready, true, 'settled habit frees a slot');
+  s.habits.b = hab('b', { createdAt: C.addDays(D0, -20) }); s.habits.c = hab('c', { createdAt: C.addDays(D0, -20) });
+  logOn(s, 'b', C.addDays(D0, -1)); logOn(s, 'c', C.addDays(D0, -2));
+  assert.strictEqual(C.newHabitReadiness(s, D0, 1).ready, false, 'two inconsistent forming habits -> not ready');
+  s.habits.b.automaticAt = D0; s.habits.c.automaticAt = D0;
+  assert.strictEqual(C.newHabitReadiness(s, D0, 1).ready, true, 'formed habits do not count');
+});

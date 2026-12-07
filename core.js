@@ -457,6 +457,54 @@
     }
     return { byCat, total, points, stage: stage[1], stageAt: stage[0], next: next ? { name: next[1], at: next[0] } : null, stars: Math.min(360, Math.floor(total / 2)) };
   }
+  /* ---------- Habit formation (Lally et al. 2010; SRBAI, Gardner et al. 2012) ----------
+   Automaticity grows asymptotically with repetitions; the median plateau (95% of max) was ~66 days of
+   daily repetition. We model est. automaticity = 1 - exp(-k * repetitions) with k = ln(20)/66, so
+   missed days slow progress but never reset it. A self-check with the 4 SRBAI items (1–5) overrides the estimate. */
+  const AUTO_K = Math.log(20) / 66;
+  const SRBAI = ['I do it automatically', 'I do it without having to consciously remember', 'I do it without thinking', 'I start doing it before I realise I’m doing it'];
+  const MAX_FORMING = 2;   // heuristic: build at most two new habits at the same time
+  function estAutomaticity(state, h) { return 1 - Math.exp(-AUTO_K * habitLogs(state, h.id).length); }
+  function habitPhase(state, h) {
+    if (h.automaticAt) return 'formed';
+    if (h.type === 'once') return 'once';
+    return 'forming';
+  }
+  /** Ready for an automaticity self-check: 3+ weeks old, consistent for the last 3 weeks, not asked recently. */
+  function autoCheckDue(state, h, nowT, weekStartsOn) {
+    nowT = nowT || Date.now();
+    if (h.status !== 'active' || h.deleted || h.automaticAt || h.type === 'once') return false;
+    if (nowT - habitStart(h) < 21 * DAY) return false;
+    if (h.autoCheckedAt && nowT - h.autoCheckedAt < 14 * DAY) return false;
+    const c = habitConsistency(state, h, nowT, 21, weekStartsOn);
+    return c.of >= (h.type === 'weekly' ? 6 : 10) && c.pct >= 0.8;
+  }
+  function srbaiScore(answers) { const a = (answers || []).map(Number).filter(x => x >= 1 && x <= 5); return a.length === 4 ? a.reduce((x, y) => x + y, 0) / 4 : null; }
+  /** Should you start a new habit now? Based on how many habits are still forming and how far along they are. */
+  function newHabitReadiness(state, nowT, weekStartsOn) {
+    nowT = nowT || Date.now();
+    const forming = liveHabits(state).filter(h => h.status === 'active' && habitPhase(state, h) === 'forming')
+      .map(h => ({ h, est: estAutomaticity(state, h), c: habitConsistency(state, h, nowT, 21, weekStartsOn) }));
+    const settled = x => x.est >= 0.6 || (x.c.pct != null && x.c.pct >= 0.8 && nowT - habitStart(x.h) >= 21 * DAY);
+    const busy = forming.filter(x => !settled(x));
+    const ready = busy.length < MAX_FORMING && !busy.some(x => nowT - habitStart(x.h) < 14 * DAY);
+    // estimate when the slot frees up if you keep doing the busy habits as planned:
+    // whichever comes first of ~60% estimated automaticity or 3 consistent weeks (and at least 2 weeks old)
+    let waitDays = null;
+    if (!ready && busy.length) {
+      const est = x => {
+        const freq = x.h.type === 'weekly' ? (x.h.perWeek || 1) / 7 : x.h.type === 'weekdays' ? (x.h.days || []).length / 7 : 1;
+        const repsNeeded = Math.max(0, Math.ceil(Math.log(1 / 0.4) / AUTO_K) - habitLogs(state, x.h.id).length);
+        const age = Math.floor((nowT - habitStart(x.h)) / DAY);
+        return Math.max(14 - age, Math.min(Math.ceil(repsNeeded / Math.max(0.1, freq)), Math.max(0, 21 - age)), 0);
+      };
+      const waits = busy.map(est).sort((a, b) => a - b);
+      // too many forming: the slot opens once enough of them settle; otherwise wait for the young one(s) to pass 2 weeks
+      waitDays = busy.length >= MAX_FORMING ? waits[busy.length - MAX_FORMING] : waits[waits.length - 1];
+    }
+    return { ready, forming, busy: busy.map(x => x.h), waitDays, max: MAX_FORMING };
+  }
+
   /* ---------- Inbox (someday) ---------- */
   function liveInbox(state, status) {
     return Object.values(state.inbox || {}).filter(i => !i.deleted && (!status || (i.status || 'open') === status));
@@ -490,7 +538,7 @@
     studyBlocks, nonStudyEvents, manualTasks, liveSessions, weekTasks, actualMs, plannedMs, efficiency, bySubject,
     upcomingExams, examProgress, sessionsCsv,
     habitStartDay: habitStart, dayKey, fromDayKey, POINTS, STAGES, MOONS, liveHabits, habitLog, habitLogs, habitScheduledOn, weekCount, habitConsistency, levelUpReady, growth,
-    liveInbox, inboxReviewDue
+    liveInbox, inboxReviewDue, AUTO_K, SRBAI, MAX_FORMING, estAutomaticity, habitPhase, autoCheckDue, srbaiScore, newHabitReadiness
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Core = api;

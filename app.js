@@ -345,6 +345,7 @@
     const navView = ['subjects', 'exams', 'analytics'].includes(ui.view) ? 'more' : ui.view;
     document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('active', b.dataset.view === navView));
     renderStatus(); renderBanner();
+    maybeAutoPrompt();
     if (sheetRefresh) sheetRefresh();
   }
   function renderStatus() {
@@ -423,74 +424,83 @@
   /* ----- Dashboard ----- */
   VIEWS.home = function () {
     const now = T(), wStart = ws(now), wEnd = C.addDays(wStart, 7), pStart = C.addDays(wStart, -7), dStart = C.startOfDay(now), dEnd = C.addDays(dStart, 1);
-    const actW = C.actualMs(state, wStart, wEnd), actP = C.actualMs(state, pStart, wStart);
-    const planW = C.plannedMs(state, wStart, wEnd), planP = C.plannedMs(state, pStart, wStart);
-    const workW = C.scheduledMs(state, wStart, wEnd, 'work');
-    const catRows = otherCats().map(c => { const a = C.scheduledMs(state, wStart, wEnd, c.id), b = C.scheduledMs(state, pStart, wStart, c.id);
-      return `<tr><td>${tag(c.id)}</td><td class="r b">${num2(a)}</td><td class="r faint">${num2(b)}</td><td class="r">${delta(a, b)}</td></tr>`; }).join('');
     const target = (state.settings.weeklyTargetHours || 0) * H, rate = +state.settings.hourlyRate || 0;
-    const eff = C.efficiency(state, wStart, wEnd, now);
-    const wt = C.weekTasks(state, wStart, now);
-    const exam = C.upcomingExams(state, now)[0];
-    const subs = subjects();
+    const actW = C.actualMs(state, wStart, wEnd);
     let h = '';
 
-    if (!Auth.configured()) {
-      h += `<div class="card"><div class="card-t">CALENDAR NOT CONFIGURED</div><div class="muted small" style="margin-top:6px">Add your OAuth Client ID to <code>config.js</code> to enable calendar import and device sync.</div><div class="btns"><button class="btn sm" data-action="setup-help">Setup guide</button></div></div>`;
-    } else if (!Auth.valid() && !Auth.everConnected()) {
-      h += `<div class="card"><div class="card-t">GET STARTED</div><div style="margin:6px 0 2px">Connect Google Calendar</div><div class="small muted">Imports study, work and personal events and syncs between iPhone and Mac via a hidden folder in your own Google Drive.</div><div class="btns"><button class="btn primary" data-action="connect">${ICON.cal} Connect Google</button></div></div>`;
+    // 0 · setup (only when needed)
+    if (!Auth.configured()) h += `<div class="card"><div class="card-t">CALENDAR NOT CONFIGURED</div><div class="btns"><button class="btn sm" data-action="setup-help">Setup guide</button></div></div>`;
+    else if (!Auth.valid() && !Auth.everConnected()) h += `<div class="card"><div class="card-t">GET STARTED</div><div class="small muted" style="margin:6px 0 0">Connect Google Calendar to import your study, school, work and life events and sync between devices.</div><div class="btns"><button class="btn primary" data-action="connect">${ICON.cal} Connect Google</button></div></div>`;
+
+    // running timer always on top
+    if (state.timer) h += `<div class="card timercard"><div class="row between"><div><div class="card-t">STUDYING · ${esc(subjName(state.timer.subjectId).toUpperCase())}</div><div class="timer-big" id="timerBig">${timerText()}</div></div>
+      <div class="row"><button class="btn sm ghost" data-action="timer-discard">✕</button><button class="btn primary" data-action="timer-stop">${ICON.stop} STOP</button></div></div></div>`;
+
+    h += `<div class="tickerline"><span>WK ${weekNo(now)}</span><span>${esc(fmtDate(now, { weekday: 'short', day: '2-digit', month: 'short' }).toUpperCase())}</span><span class="grow"></span><span class="faint">${fmtTime(now)}</span></div>`;
+
+    // 1 · now / next
+    const todayEv = C.agenda(state, dStart, dEnd).filter(e => !e.allDay);
+    const cur = todayEv.filter(e => e.start <= now && e.end > now).sort((a, b) => a.end - b.end)[0];
+    const next = todayEv.filter(e => e.start > now)[0];
+    const tomorrow = !cur && !next ? C.agenda(state, dEnd, C.addDays(dEnd, 1)).filter(e => !e.allDay)[0] : null;
+    const until = ms => { const m = Math.max(1, Math.round(ms / 60000)); return m < 60 ? m + 'm' : Math.floor(m / 60) + 'h' + (m % 60 ? ' ' + String(m % 60).padStart(2, '0') + 'm' : ''); };
+    const evLine = (e, lbl, sub) => `<div class="nn-row" data-action="${e.category === 'study' ? 'open-block' : 'open-event'}" data-key="${esc(e.key)}"><span class="nn-lbl" style="color:${esc(CAT[e.category].color)}">${lbl}</span><div class="grow"><div class="nn-title">${esc(e.category === 'study' && subj(e.subjectId) ? subjName(e.subjectId) : e.title)}</div><div class="small faint">${sub}</div></div>${tag(e.category)}</div>`;
+    if (cur || next || tomorrow) {
+      h += `<div class="card nownext">`;
+      if (cur) h += evLine(cur, 'NOW', `${fmtTime(cur.start)}–${fmtTime(cur.end)} · ${until(cur.end - now)} left`) + `<div class="progress thin"><span style="width:${((now - cur.start) / (cur.end - cur.start) * 100).toFixed(1)}%;background:${esc(CAT[cur.category].color)}"></span></div>`;
+      if (next) h += evLine(next, 'NEXT', `${fmtTime(next.start)} · in ${until(next.start - now)}`);
+      if (tomorrow) h += evLine(tomorrow, 'TMRW', `Nothing else today · first up ${fmtTime(tomorrow.start)}`);
+      h += `</div>`;
     }
 
-    h += `<div class="tickerline"><span>WK ${weekNo(now)}</span><span>${esc(fmtDate(now, { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' }).toUpperCase())}</span><span class="grow"></span><span class="faint">${fmtTime(now)}</span></div>`;
+    // 2 · one prompt at most (habit formed? inbox review?)
+    const due = C.liveHabits(state).find(x => C.autoCheckDue(state, x, now, state.settings.weekStartsOn));
+    if (due) h += `<div class="card prompt"><div class="card-t" style="color:var(--accent)">ORBIT NOTICED</div><div class="small" style="margin-top:4px">“${esc(due.name)}” has been consistent for 3+ weeks. It might be a habit now.</div><div class="btns"><button class="btn sm primary" data-action="auto-check" data-id="${esc(due.id)}">CHECK (30 SEC)</button><button class="btn sm ghost" data-action="auto-later" data-id="${esc(due.id)}">LATER</button></div></div>`;
+    else if (C.inboxReviewDue(state, now)) h += reviewBanner(C.liveInbox(state, 'open').length);
 
-    // Ledger
-    h += `<div class="card ledger"><div class="card-h"><div class="card-t">WEEKLY LEDGER</div><span class="faint small">HOURS · vs LAST WEEK</span></div>
-      <table><thead><tr><th>CATEGORY</th><th class="r">THIS WK</th><th class="r">LAST WK</th><th class="r">Δ</th></tr></thead><tbody>
-      <tr><td>${tag('study')} <span class="faint">ACT</span></td><td class="r b">${num2(actW)}</td><td class="r faint">${num2(actP)}</td><td class="r">${delta(actW, actP, true)}</td></tr>
-      <tr><td>${tag('study')} <span class="faint">PLAN</span></td><td class="r">${num2(planW)}</td><td class="r faint">${num2(planP)}</td><td class="r">${delta(planW, planP)}</td></tr>
-      ${catRows}
-      </tbody></table>
-      <div class="ledger-foot"><div class="row between small"><span>STUDY TARGET</span><span>${target ? `${num2(actW)} / ${num2(target)}h · <b>${(actW / target * 100).toFixed(1)}%</b>` : '<a href="#" data-action="set-target">SET TARGET</a>'}</span></div>
-      <div class="progress"><span style="width:${target ? Math.min(100, actW / target * 100) : 0}%"></span></div>
-      ${rate && otherCats().some(c => c.id === 'work') ? `<div class="row between small" style="margin-top:8px"><span>EST. GROSS EARNINGS</span><span><b>${eur(workW / H * rate)}</b> <span class="faint">@ ${eur(rate)}/h</span></span></div>` : ''}</div></div>`;
-
-    // KPIs
-    h += `<div class="stats">
-      <div class="card"><div class="stat-l">TODAY · STUDY</div><div class="stat-v">${num2(C.actualMs(state, dStart, dEnd))}<small>h</small></div><div class="stat-s">PLAN ${num2(C.plannedMs(state, dStart, dEnd))}h${otherCats().filter(c => c.id !== state.settings.fallbackCategory).map(c => { const v = C.scheduledMs(state, dStart, dEnd, c.id); return v ? ' · ' + esc(c.label.toUpperCase()) + ' ' + num2(v) + 'h' : ''; }).join('')}</div></div>
-      <div class="card"><div class="stat-l">SESSIONS</div><div class="stat-v">${eff.completed}<small>/${eff.total}</small></div><div class="stat-s">${eff.missed ? `<span class="down">${eff.missed} MISSED</span>` : 'THIS WEEK'}${eff.ratio != null ? ' · ' + Math.round(eff.ratio * 100) + '% OF PLAN' : ''}</div></div>
-      <div class="card"><div class="stat-l">TASKS</div><div class="stat-v">${wt.pct}<small>%</small></div><div class="stat-s">${wt.done}/${wt.total} DONE</div></div>
-      <div class="card" data-action="goto" data-view="exams" style="cursor:pointer"><div class="stat-l">NEXT EXAM</div>${exam ? `<div class="stat-v">T−${C.daysUntil(exam.date, now)}<small>d</small></div><div class="stat-s ell">${esc(exam.name.toUpperCase())}</div>` : `<div class="stat-v faint">—</div><div class="stat-s">NONE</div>`}</div>
-    </div>`;
-
-    // Habits (with the growing system as a small visual)
+    // 3 · habits
     const th = todaysHabits(), thDone = th.filter(x => C.habitLog(state, x.h.id, todayKey())).length, gr = C.growth(state);
-    h += `<div class="card homehabits"><div class="card-h"><div class="card-t">HABITS · ${thDone}/${th.length}</div><span class="small faint" data-action="goto" data-view="habits" style="cursor:pointer">${esc(gr.stage.toUpperCase())} ›</span></div>
-      <div class="hh-wrap"><div class="hh-sys" data-action="goto" data-view="habits">${systemSvg({ w: 120, h: 90, small: true })}</div>
-      <div class="grow">${th.length ? `<div class="list">${th.slice(0, 4).map(x => habitRow(x.h, { stacked: x.stacked })).join('')}</div>${th.length > 4 ? `<div class="small faint" style="margin-top:6px">+${th.length - 4} MORE</div>` : ''}`
-        : C.liveHabits(state).length ? '<div class="small faint" style="padding:10px 0">NO HABITS SCHEDULED TODAY</div>' : `<div class="small muted" style="padding:6px 0">Build your system one small habit at a time.</div><button class="btn sm" data-action="new-habit">${ICON.plus} FIRST HABIT</button>`}</div></div></div>`;
-    if (C.inboxReviewDue(state, now)) h += reviewBanner(C.liveInbox(state, 'open').length);
-
-    // Today
-    const today = C.agenda(state, dStart, dEnd).filter(e => e.allDay || e.end > now || e.category === 'study');
-    h += `<div class="section-t">TODAY</div>`;
-    h += today.length ? `<div class="list">${today.map(e => agendaRow(e)).join('')}</div>` : `<div class="card empty-line">NO EVENTS REMAINING TODAY</div>`;
-
-    // Timer
-    h += `<div class="card" style="margin-top:14px"><div class="card-h"><div class="card-t">STUDY TIMER</div><button class="btn sm ghost" data-action="log-session">${ICON.plus} LOG</button></div>`;
-    if (state.timer) {
-      h += `<div class="row between wrap"><div><div class="timer-big" id="timerBig">${timerText()}</div><div class="muted small">${esc(subjName(state.timer.subjectId).toUpperCase())}</div></div>
-        <div class="row"><button class="btn sm ghost" data-action="timer-discard">DISCARD</button><button class="btn primary" data-action="timer-stop">${ICON.stop} STOP & SAVE</button></div></div>`;
+    if (th.length || C.liveHabits(state).length) {
+      h += `<div class="section-t" data-action="goto" data-view="habits" style="cursor:pointer">HABITS <span class="faint">${thDone}/${th.length}</span><span class="grow"></span></div>`;
+      h += `<div class="homehabits"><div class="hh-sys" data-action="goto" data-view="habits">${systemSvg({ w: 120, h: 90, small: true })}<div class="hh-stage">${esc(gr.stage.toUpperCase())}</div></div><div class="grow">`;
+      h += th.length ? `<div class="list">${th.slice(0, 5).map(x => habitRow(x.h, { stacked: x.stacked })).join('')}</div>${th.length > 5 ? `<div class="small faint" style="margin-top:6px" data-action="goto" data-view="habits">+${th.length - 5} MORE ›</div>` : ''}${thDone === th.length && th.length ? '<div class="allset" style="margin-top:8px">ALL SET FOR TODAY.</div>' : ''}`
+        : '<div class="card empty-line" style="margin:0">NO HABITS SCHEDULED TODAY</div>';
+      h += `</div></div>`;
     } else {
-      h += `<div class="row"><select id="timerSubject" class="grow" aria-label="Subject"><option value="">${subs.length ? 'Choose subject…' : 'No subjects yet'}</option>${subs.map(s => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join('')}</select>
-        <button class="btn primary" data-action="timer-start">${ICON.play} START</button></div>`;
+      h += `<div class="card"><div class="card-t">HABITS</div><div class="small muted" style="margin:4px 0 0">Build your system one small habit at a time.</div><div class="btns"><button class="btn sm" data-action="new-habit">${ICON.plus} FIRST HABIT</button></div></div>`;
+    }
+
+    // 4 · rest of today
+    const rest = C.agenda(state, dStart, dEnd).filter(e => e.allDay || (e.end > now && e !== cur && (!next || e.key !== next.key)) || (e.category === 'study' && e.end <= now && !e.completed));
+    if (rest.length) h += `<div class="section-t">LATER TODAY</div><div class="list">${rest.map(e => agendaRow(e)).join('')}</div>`;
+
+    // 5 · this week, folded
+    const ids = cats().map(c => c.id), wk = {}; let tot = 0;
+    for (const c of cats()) { wk[c.id] = c.id === 'study' ? actW : C.scheduledMs(state, wStart, wEnd, c.id); tot += wk[c.id]; }
+    const wt = C.weekTasks(state, wStart, now), exam = C.upcomingExams(state, now)[0];
+    h += `<div class="section-t">THIS WEEK</div><div class="card week">`;
+    h += `<div class="wbar">${tot ? ids.filter(id => wk[id] > 0).map(id => `<span style="flex:${wk[id]};background:${esc(catOf(id).color)}" title="${esc(catOf(id).label)} ${num2(wk[id])}h"></span>`).join('') : '<span style="flex:1;background:var(--line)"></span>'}</div>
+      <div class="wlegend">${ids.filter(id => wk[id] > 0).map(id => `<span><i style="background:${esc(catOf(id).color)}"></i>${esc(catOf(id).label.toUpperCase())} ${num2(wk[id])}h</span>`).join('') || '<span class="faint">NO HOURS YET THIS WEEK</span>'}</div>
+      <div class="wstats">
+        <div data-action="${target ? 'goto' : 'set-target'}" data-view="analytics"><span class="faint">STUDY</span><b>${target ? Math.round(actW / target * 100) + '%' : num2(actW) + 'h'}</b><small class="faint">${target ? num2(actW) + '/' + num2(target) + 'h' : 'SET TARGET'}</small></div>
+        <div data-action="goto" data-view="tasks"><span class="faint">TASKS</span><b>${wt.pct}%</b><small class="faint">${wt.done}/${wt.total} DONE</small></div>
+        <div data-action="goto" data-view="exams"><span class="faint">NEXT EXAM</span><b>${exam ? 'T−' + C.daysUntil(exam.date, now) + 'd' : '—'}</b><small class="faint ell">${exam ? esc(exam.name.toUpperCase()) : 'NONE'}</small></div></div>
+      <button class="btn sm ghost block" data-action="toggle-ledger" style="margin-top:8px">${ui.ledgerOpen ? 'HIDE DETAILS ▴' : 'WEEK VS LAST WEEK ▾'}</button>`;
+    if (ui.ledgerOpen) {
+      const planW = C.plannedMs(state, wStart, wEnd), planP = C.plannedMs(state, pStart, wStart), actP = C.actualMs(state, pStart, wStart);
+      const rows = otherCats().map(c => { const a = C.scheduledMs(state, wStart, wEnd, c.id), b = C.scheduledMs(state, pStart, wStart, c.id); return `<tr><td>${tag(c.id)}</td><td class="r b">${num2(a)}</td><td class="r faint">${num2(b)}</td><td class="r">${delta(a, b)}</td></tr>`; }).join('');
+      h += `<div class="ledger" style="margin-top:10px"><table><thead><tr><th>CATEGORY</th><th class="r">THIS</th><th class="r">LAST</th><th class="r">Δ</th></tr></thead><tbody>
+        <tr><td>${tag('study')} <span class="faint">ACT</span></td><td class="r b">${num2(actW)}</td><td class="r faint">${num2(actP)}</td><td class="r">${delta(actW, actP, true)}</td></tr>
+        <tr><td>${tag('study')} <span class="faint">PLAN</span></td><td class="r">${num2(planW)}</td><td class="r faint">${num2(planP)}</td><td class="r">${delta(planW, planP)}</td></tr>${rows}</tbody></table>
+        ${rate && otherCats().some(c => c.id === 'work') ? `<div class="row between small" style="margin-top:8px"><span>EST. GROSS EARNINGS</span><b>${eur(C.scheduledMs(state, wStart, wEnd, 'work') / H * rate)}</b></div>` : ''}</div>`;
     }
     h += `</div>`;
 
-    // Next 7 days
-    const next = C.agenda(state, dEnd, C.addDays(dEnd, 7)).filter(e => !e.allDay);
-    h += `<div class="section-t">NEXT 7 DAYS</div>`;
-    h += next.length ? `<div class="list">${next.slice(0, 12).map(e => agendaRow(e, { showDate: true })).join('')}</div>${next.length > 12 ? `<div class="faint small" style="margin:8px 2px">+${next.length - 12} MORE · SEE CALENDAR</div>` : ''}`
-      : `<div class="card empty-line">${Auth.everConnected() ? 'NOTHING SCHEDULED' : 'CONNECT GOOGLE CALENDAR TO IMPORT EVENTS'}</div>`;
+    // 6 · study timer (slim) when not running
+    if (!state.timer) {
+      const subs = subjects();
+      h += `<div class="timerline"><select id="timerSubject" aria-label="Subject"><option value="">${subs.length ? 'Study timer · subject…' : 'Study timer · no subjects yet'}</option>${subs.map(s => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join('')}</select><button class="btn sm primary" data-action="timer-start">${ICON.play} START</button><button class="btn sm ghost" data-action="log-session" title="Log a session">${ICON.plus}</button></div>`;
+    }
     return h;
   };
 
@@ -782,7 +792,7 @@
       <span class="bar" style="background:${esc(col)}"></span>
       <button class="check hcheck ${done ? 'on' : ''}" data-action="habit-check" data-id="${esc(h.id)}" aria-label="${done ? 'Undo' : 'Done'}">${ICON.check}</button>
       <div class="grow"><div class="title">${opts.stacked ? '<span class="faint">↳ </span>' : ''}${esc(h.name)}</div>
-        <div class="sub">${plan ? esc(plan) : `<span class="faint">${FREQ_LABEL(h)}</span>`}${weekly}${done && log.tiny ? '<span class="pill">MIN VERSION</span>' : ''}${fresh ? '<span class="faint">· fresh start, today counts</span>' : ''}</div></div>
+        <div class="sub">${plan ? esc(plan) : `<span class="faint">${FREQ_LABEL(h)}</span>`}${weekly}${phaseLabel(h)}${done && log.tiny ? '<span class="pill">MIN VERSION</span>' : ''}${fresh ? '<span class="faint">· fresh start, today counts</span>' : ''}</div></div>
       ${!done && h.tiny ? `<button class="btn sm ghost minbtn" data-action="habit-check" data-id="${esc(h.id)}" data-tiny="1" title="${esc(h.tiny)}">MIN</button>` : ''}
     </div>`;
   }
@@ -807,6 +817,7 @@
       h += `<div class="card"><div class="card-t" style="margin-bottom:6px">START SMALL</div><div class="small muted" style="line-height:1.6">Pick <b>one</b> habit that's almost too easy. Tie it to something you already do every day ("after I make coffee…"). Each time you do it, your system grows. Missed days never take anything away.</div><div class="btns"><button class="btn primary" data-action="new-habit">${ICON.plus} FIRST HABIT</button></div></div>`;
       return h + `<button class="fab" data-action="new-habit" aria-label="New habit">${ICON.plus}</button>`;
     }
+    h += readinessCard();
     h += `<div class="section-t">TODAY <span class="faint">${doneN}/${today.length}</span></div>`;
     h += today.length ? `<div class="list">${today.map(x => habitRow(x.h, { stacked: x.stacked })).join('')}</div>${today.length && doneN === today.length ? '<div class="allset">ALL SET FOR TODAY.</div>' : ''}` : `<div class="card empty-line">NOTHING SCHEDULED TODAY</div>`;
     const later = active.filter(x => !today.some(t => t.h.id === x.id));
@@ -1058,12 +1069,13 @@
 
   /* ----- Habit sheets ----- */
   const DOW = [[1, 'MO'], [2, 'TU'], [3, 'WE'], [4, 'TH'], [5, 'FR'], [6, 'SA'], [0, 'SU']];
-  function openHabitEditor(id) {
-    const h = id ? hab(id) : null, activeN = C.liveHabits(state).filter(x => x.status === 'active').length;
+  function openHabitEditor(id, preset) {
+    preset = preset || {};
+    const h = id ? hab(id) : (preset.stackAfter ? { stackAfter: preset.stackAfter, type: 'daily', category: (hab(preset.stackAfter) || {}).category } : null), activeN = C.liveHabits(state).filter(x => x.status === 'active').length;
     const type = h ? h.type : 'daily', days = h ? h.days || [] : [1, 2, 3, 4, 5];
     const others = C.liveHabits(state).filter(x => x.id !== id && x.status === 'active');
-    openSheet(`<h2>${h ? 'Edit habit' : 'New habit'}</h2>
-      ${!h && activeN >= 4 ? `<div class="banner" style="margin:0 0 12px">You have ${activeN} active habits. New habits stick better when you add them one at a time — consider pausing one first.</div>` : ''}
+    openSheet(`<h2>${id ? 'Edit habit' : 'New habit'}</h2>
+      ${!id ? (() => { const r = C.newHabitReadiness(state, T(), state.settings.weekStartsOn); return r.ready ? '' : `<div class="banner" style="margin:0 0 12px;display:block"><b>Timing tip:</b> ${r.busy.map(x => esc(x.name)).join(' & ')} ${r.busy.length > 1 ? 'are' : 'is'} still forming. Habits stick better one or two at a time${r.waitDays ? ` — the slot frees up in ~${r.waitDays} days` : ''}. You can still add it.</div>`; })() : ''}
       <form data-form="habit" data-id="${esc(id || '')}">
       <label class="f"><span>1 · What will you do?</span><input type="text" name="name" required maxlength="80" value="${esc(h ? h.name : '')}" placeholder="e.g. Read 10 pages"></label>
       <label class="f"><span>2 · Who are you becoming? <em class="faint">(identity)</em></span><input type="text" name="identity" maxlength="100" value="${esc(h ? h.identity || '' : '')}" placeholder="someone who reads every day"></label>
@@ -1073,7 +1085,7 @@
         <div class="seg freqseg">${[['daily', 'DAILY'], ['weekdays', 'DAYS'], ['weekly', '× / WEEK'], ['once', 'ONCE']].map(([k, l]) => `<button type="button" class="${type === k ? 'on' : ''}" data-action="freq-type" data-t="${k}">${l}</button>`).join('')}</div>
         <input type="hidden" name="type" value="${esc(type)}">
         <div class="freq-days chips ${type === 'weekdays' ? '' : 'hidden'}">${DOW.map(([d, l]) => `<button type="button" class="chip ${days.includes(d) ? 'on' : ''}" data-action="day-chip" data-d="${d}">${l}</button>`).join('')}<input type="hidden" name="days" value="${esc(days.join(','))}"></div>
-        <div class="freq-week ${type === 'weekly' ? '' : 'hidden'}"><label class="f" style="max-width:180px"><span>Times per week</span><input type="text" inputmode="numeric" name="perWeek" value="${h ? h.perWeek || 3 : 3}"></label></div>
+        <div class="freq-week ${type === 'weekly' ? '' : 'hidden'}"><label class="f" style="max-width:180px"><span>Times per week</span><input type="text" inputmode="numeric" name="perWeek" value="${h && h.perWeek ? h.perWeek : 3}"></label></div>
         <div class="small faint freq-once ${type === 'once' ? '' : 'hidden'}">A one-time behaviour, e.g. “set up my desk”. It completes once and moves to the archive.</div>
       </div>
       <h3>4 · Plan it <em class="faint">(implementation intention)</em></h3>
@@ -1084,7 +1096,7 @@
       <label class="f"><span>Minimum version for hard days</span><input type="text" name="tiny" maxlength="80" value="${esc(h ? h.tiny || '' : '')}" placeholder="Read 1 page"></label>
       <div class="small faint" style="margin:-8px 0 12px 2px">Showing up beats perfect. The minimum version still counts (6 pts vs 10).</div>
       <label class="f"><span>Environment: what will you prepare / remove?</span><input type="text" name="env" maxlength="100" value="${esc(h ? h.env || '' : '')}" placeholder="Book on my pillow, phone in the other room"></label>
-      <button class="btn primary block" type="submit">${h ? 'Save' : 'Create habit'}</button></form>`);
+      <button class="btn primary block" type="submit">${id ? 'Save' : 'Create habit'}</button></form>`);
   }
   function habitGrid(h) {
     // 12 weeks, columns = weeks, rows = weekdays (Mon..Sun); past 7 days are tappable to correct the log
@@ -1113,6 +1125,7 @@
         <div class="stats" style="margin-top:12px"><div class="card"><div class="stat-l">TIMES DONE</div><div class="stat-v">${total}</div><div class="stat-s">ALL TIME · NEVER RESETS</div></div>
           <div class="card"><div class="stat-l">LAST 4 WEEKS</div><div class="stat-v">${c.pct == null ? '—' : c.done}<small>${c.pct == null ? '' : '/' + c.of}</small></div><div class="stat-s">${c.pct == null ? 'JUST STARTED' : Math.round(c.pct * 100) + '% OF OPEN DAYS'}</div></div></div>
         ${h.type !== 'once' ? `<h3>12 WEEKS</h3>${habitGrid(h)}` : ''}
+        ${formationBlock(h)}
         <h3>PLAN</h3><div class="plan">
           <div><span class="faint">WHEN</span>${plan ? esc(plan) : '<span class="faint">not set</span>'}</div>
           <div><span class="faint">MINIMUM</span>${h.tiny ? esc(h.tiny) : '<span class="faint">not set</span>'}</div>
@@ -1146,6 +1159,83 @@
       document.querySelectorAll('.system .corona').forEach(c => { c.classList.remove('pulse'); void c.getBBox(); c.classList.add('pulse'); });
     }, 20);
     toast(identity ? `✓ +${pts} · a vote for: I am ${identity}` : `✓ +${pts} · your system grows`);
+  }
+
+  /* ----- Habit formation: curve, self-check popup, formed popup, readiness ----- */
+  function phaseLabel(h) {
+    if (h.automaticAt) return '<span class="pill formed">FORMED ✓</span>';
+    if (h.type === 'once') return '';
+    return `<span class="faint">FORMING · ~${Math.round(C.estAutomaticity(state, h) * 100)}%</span>`;
+  }
+  function formationCurve(h) {
+    const reps = C.habitLogs(state, h.id).length, W = 320, Hh = 110, pl = 4, pb = 16, maxX = Math.max(100, reps + 10);
+    const x = r => pl + (W - pl * 2) * r / maxX, y = a => 6 + (Hh - pb - 6) * (1 - a);
+    let d = ''; for (let r = 0; r <= maxX; r += 2) d += (r ? 'L' : 'M') + x(r).toFixed(1) + ',' + y(1 - Math.exp(-C.AUTO_K * r)).toFixed(1);
+    const cur = 1 - Math.exp(-C.AUTO_K * reps), col = catColor(h.category);
+    return `<svg class="fcurve" viewBox="0 0 ${W} ${Hh}" role="img" aria-label="Estimated automaticity">
+      <line x1="${x(66)}" x2="${x(66)}" y1="4" y2="${Hh - pb}" stroke="#2f343b" stroke-dasharray="3 3"/><text x="${x(66) + 3}" y="12">66 · TYPICAL PLATEAU</text>
+      <path d="${d}" fill="none" stroke="#3a4049" stroke-width="1.5"/>
+      <path d="${d.split('L').filter((_, i) => i * 2 <= reps).join('L')}" fill="none" stroke="${esc(col)}" stroke-width="2"/>
+      <circle cx="${x(reps)}" cy="${y(cur)}" r="4" fill="${esc(col)}"/>
+      <text x="${pl}" y="${Hh - 3}">0</text><text x="${W - pl}" y="${Hh - 3}" text-anchor="end">${maxX} REPETITIONS</text></svg>`;
+  }
+  function formationBlock(h) {
+    if (h.type === 'once') return '';
+    const reps = C.habitLogs(state, h.id).length, est = C.estAutomaticity(state, h), last = (h.autoChecks || []).slice(-1)[0];
+    if (h.automaticAt) return `<h3>FORMATION</h3><div class="card formedcard"><b>FORMED ✓</b><div class="small muted" style="margin-top:4px">Since ${esc(fmtDate(h.automaticAt, { day: 'numeric', month: 'short', year: 'numeric' }))}${last ? ` · self-check ${last.score.toFixed(1)}/5` : ''}. You can keep tracking it, or archive it and let it run on autopilot. It keeps its place in your system either way.</div></div>`;
+    const canCheck = T() - C.habitStartDay(h) >= 14 * C.DAY;
+    return `<h3>FORMATION <span class="faint">· ESTIMATE</span></h3>${formationCurve(h)}
+      <div class="small muted" style="margin-top:6px">~${Math.round(est * 100)}% automatic after ${reps} repetition${reps === 1 ? '' : 's'}. Automaticity grows fastest at the start and levels off — on average after about 66 days of repetition, but it varies a lot between people and habits. A missed day slows the curve; it never resets it.</div>
+      ${last ? `<div class="small faint" style="margin-top:6px">LAST SELF-CHECK ${last.score.toFixed(1)}/5 · ${esc(fmtDate(last.at))}</div>` : ''}
+      ${canCheck ? `<div class="btns"><button class="btn sm" data-action="auto-check" data-id="${esc(h.id)}">DOES IT FEEL AUTOMATIC? CHECK</button></div>` : ''}`;
+  }
+  function openAutoCheck(id, auto) {
+    const h = hab(id); if (!h) return;
+    const answers = [0, 0, 0, 0];
+    openSheet(() => {
+      const hh = hab(id); if (!hh) return null;
+      return `<div class="small faint">${auto ? 'ORBIT NOTICED SOMETHING' : 'SELF-CHECK'}</div>
+        <h2 style="margin-top:6px">Is “${esc(hh.name)}” becoming a habit?</h2>
+        <div class="small muted" style="margin:-6px 0 14px">${auto ? `You've done it consistently for 3+ weeks. ` : ''}Four quick questions (SRBAI, a validated automaticity scale). Answer for how it feels now.</div>
+        <form data-form="auto-check" data-id="${esc(id)}" data-auto="${auto ? 1 : ''}">
+        ${C.SRBAI.map((q, i) => `<div class="srq"><div class="srq-t">${esc(q)}</div><div class="seg likert">${[1, 2, 3, 4, 5].map(v => `<button type="button" data-action="likert" data-q="${i}" data-v="${v}" class="${answers[i] === v ? 'on' : ''}">${v}</button>`).join('')}</div><input type="hidden" name="q${i}" value=""></div>`).join('')}
+        <div class="row between small faint" style="margin:-2px 2px 12px"><span>1 = DISAGREE</span><span>5 = AGREE</span></div>
+        <button class="btn primary block" type="submit">SEE RESULT</button></form>
+        <div class="btns"><button class="btn sm ghost" data-action="auto-later" data-id="${esc(id)}">ASK ME IN 2 WEEKS</button></div>`;
+    });
+  }
+  function openFormed(id) {
+    const h = hab(id); if (!h) return;
+    const r = C.newHabitReadiness(state, T(), state.settings.weekStartsOn);
+    openSheet(`<div class="formedhero"><div class="formed-ring" style="--hc:${esc(catColor(h.category))}">✓</div>
+      <h2 style="text-align:center;padding:0;margin:14px 0 6px">It's a habit.</h2>
+      <div class="muted" style="text-align:center">“${esc(h.name)}” now runs mostly on autopilot.${h.identity ? `<br><span style="color:var(--accent)">I am ${esc(h.identity)}.</span>` : ''}</div></div>
+      <div class="card" style="margin-top:16px"><div class="card-t">${r.ready ? 'YOU HAVE ROOM FOR A NEW HABIT' : 'ALMOST ROOM FOR A NEW HABIT'}</div><div class="small muted" style="margin-top:4px">${r.ready ? 'This is the best moment to start the next one: pick something small and stack it onto a habit that already runs.' : `Another habit is still forming. Give it ${r.waitDays ? '~' + r.waitDays + ' more days' : 'a bit more time'} before adding something new.`}</div></div>
+      <div class="btns">${r.ready ? `<button class="btn primary" data-action="new-habit-after" data-id="${esc(id)}">${ICON.plus} ADD NEXT HABIT</button>` : ''}<button class="btn" data-action="close-sheet">KEEP TRACKING</button><button class="btn ghost" data-action="habit-status" data-id="${esc(id)}" data-s="archived">ARCHIVE · AUTOPILOT</button></div>`);
+  }
+  function readinessCard(compact) {
+    const r = C.newHabitReadiness(state, T(), state.settings.weekStartsOn), hs = C.liveHabits(state);
+    if (!hs.length) return '';
+    const slots = Array.from({ length: r.max }, (_, i) => `<i class="slot ${i < r.busy.length ? 'busy' : ''}"></i>`).join('');
+    const msg = r.ready
+      ? (r.busy.length ? `One habit is still forming — you have room for one more.` : `Your current habits are settling. Good moment to add one small new habit.`)
+      : r.busy.some(h => T() - C.habitStartDay(h) < 14 * C.DAY)
+        ? `Your newest habit is under 2 weeks old. Let it settle first${r.waitDays ? ` (~${r.waitDays} days)` : ''}.`
+        : `Focus on ${r.busy.map(h => esc(h.name)).join(' & ')} first${r.waitDays ? ` · ~${r.waitDays} days at your current pace` : ''}.`;
+    return `<div class="card readiness ${r.ready ? 'ok' : ''}" ${compact ? '' : ''}><div class="row between"><div class="card-t">NEW HABIT SLOT</div><div class="slots">${slots}</div></div>
+      <div class="small ${r.ready ? '' : 'muted'}" style="margin-top:6px">${r.ready ? '<b class="up">OPEN.</b> ' : '<b>NOT YET.</b> '}${msg}</div>
+      ${compact ? '' : `<div class="small faint" style="margin-top:6px">Rule of thumb: build at most ${r.max} habits at a time. A habit frees its slot once it's consistent for 3 weeks, estimated 60%+ automatic, or confirmed by a self-check.</div>`}</div>`;
+  }
+  /* Orbit "realises" a habit: open the self-check automatically, at most once a day per device */
+  function maybeAutoPrompt() {
+    if (!$('#sheetRoot').classList.contains('hidden')) return;
+    if (!['home', 'habits'].includes(ui.view)) return;
+    const today = C.dayKey(T());
+    try { if (localStorage.getItem('orbit:autoPrompt') === today) return; } catch (e) { }
+    const h = C.liveHabits(state).find(x => C.autoCheckDue(state, x, T(), state.settings.weekStartsOn));
+    if (!h) return;
+    try { localStorage.setItem('orbit:autoPrompt', today); } catch (e) { }
+    setTimeout(() => { if ($('#sheetRoot').classList.contains('hidden')) openAutoCheck(h.id, true); }, 900);
   }
 
   /* ----- Inbox sheets ----- */
@@ -1429,6 +1519,14 @@
         else { review.acted++; review.i++; commit(() => putRec('inbox', Object.assign({}, i, { status: d.act, reviewedAt: T() }))); }
         break;
       }
+      case 'auto-check': openAutoCheck(d.id, false); break;
+      case 'auto-later': commit(() => putRec('habits', Object.assign({}, hab(d.id), { autoCheckedAt: T() }))); closeSheet(); toast('OK — I’ll ask again in 2 weeks'); break;
+      case 'likert': {
+        const f = el.closest('form'); f['q' + d.q].value = d.v;
+        el.parentElement.querySelectorAll('button').forEach(b => b.classList.toggle('on', b === el)); break;
+      }
+      case 'new-habit-after': closeSheet(); setTimeout(() => openHabitEditor(null, { stackAfter: d.id }), 260); break;
+      case 'toggle-ledger': ui.ledgerOpen = !ui.ledgerOpen; render(); break;
       case 'export-json': download('studydash-backup-' + toDateInput(T()) + '.json', JSON.stringify(state, null, 2)); break;
       case 'export-csv': download('studydash-sessions-' + toDateInput(T()) + '.csv', C.sessionsCsv(state), 'text/csv'); break;
       case 'reset-local':
@@ -1517,6 +1615,15 @@
           perWeek: Math.min(7, Math.max(1, parseInt(v.perWeek, 10) || 1)), cue: v.cue.trim(), where: v.where.trim(), tiny: v.tiny.trim(), env: v.env.trim(), stackAfter: v.stackAfter || '' });
         commit(() => putRec('habits', rec));
         closeSheet(); toast(f.dataset.id ? 'Habit saved' : 'Habit created — start small'); break;
+      }
+      case 'auto-check': {
+        const h = hab(f.dataset.id), sc = C.srbaiScore([v.q0, v.q1, v.q2, v.q3]);
+        if (sc == null) { toast('Answer all four questions'); return; }
+        const formed = sc >= 4;
+        commit(() => putRec('habits', Object.assign({}, h, { autoCheckedAt: T(), autoChecks: (h.autoChecks || []).concat({ at: T(), score: sc }), automaticAt: formed ? T() : h.automaticAt || null })));
+        if (formed) { closeSheet(); setTimeout(() => openFormed(h.id), 260); }
+        else openSheet(`<h2>Still forming — that's normal</h2><div class="muted">Score ${sc.toFixed(1)}/5. Most habits take around two months of repetition to feel automatic, and many take longer. Keep the cue the same and the version small; the repetitions are doing the work.</div><div class="btns"><button class="btn primary" data-action="close-sheet">GOT IT</button></div><div class="small faint" style="margin-top:8px">I'll ask again in about 2 weeks.</div>`);
+        break;
       }
       case 'habit-levelup': {
         const h = hab(f.dataset.id), name = (v.name || '').trim(); if (!h || !name) return;
