@@ -354,3 +354,16 @@ test('new habit readiness: max two forming, wait while a new one is < 2 weeks ol
   s.habits.b.automaticAt = D0; s.habits.c.automaticAt = D0;
   assert.strictEqual(C.newHabitReadiness(s, D0, 1).ready, true, 'formed habits do not count');
 });
+
+test('tasks: step progress and today list', () => {
+  const s = C.emptyState(), now = Date.parse('2026-12-08T09:00:00');
+  s.tasks.a = { id: 'a', title: 'Problem set', due: Date.parse('2026-12-08T18:00:00'), steps: [{ id: 1, title: 'Q1-4', done: true }, { id: 2, title: 'Q5-8', done: true }, { id: 3, title: 'Q9-12', done: false }], updatedAt: 1 };
+  s.tasks.b = { id: 'b', title: 'Old', due: Date.parse('2026-12-06T12:00:00'), updatedAt: 1 };
+  s.tasks.c = { id: 'c', title: 'Done today', due: Date.parse('2026-12-08T12:00:00'), completed: true, completedAt: now - 3600e3, updatedAt: 1 };
+  s.tasks.d = { id: 'd', title: 'Someday', updatedAt: 1 };
+  assert.ok(Math.abs(C.taskProgress(s.tasks.a) - 2 / 3) < 1e-9);
+  assert.strictEqual(C.taskProgress(s.tasks.d), null);
+  const t = C.todayTasks(s, now);
+  assert.deepStrictEqual(t.list.map(x => x.id), ['b', 'a', 'd'], 'overdue first, then due today, then no-deadline');
+  assert.deepStrictEqual([t.done, t.total, t.overdue], [1, 3, 1]);
+});

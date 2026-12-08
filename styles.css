@@ -380,3 +380,19 @@ code { background: var(--panel-2); padding: 1px 5px; border-radius: 2px; font-si
 .readiness .slot { width: 18px; height: 6px; border-radius: 1px; background: var(--line-strong); }
 .readiness .slot.busy { background: var(--accent); }
 .readiness.ok { border-color: rgba(22,199,132,.35); }
+/* tasks progress */
+.tprog { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+.tprog .progress { flex: 1; height: 3px; }
+.tprog span { font-size: 10.5px; color: var(--muted); }
+.progress.big { height: 6px; margin-top: 6px; }
+.tasksum { padding: 12px; }
+.tasksum .item { background: var(--bg); }
+.steps { display: flex; flex-direction: column; gap: 4px; }
+.step { display: flex; align-items: center; gap: 10px; padding: 6px 6px 6px 8px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg); }
+.step.done span.grow { text-decoration: line-through; color: var(--faint); }
+.step .icon-btn { width: 30px; height: 30px; font-size: 12px; }
+.nn-allday { font-size: 11px; color: var(--muted); padding: 8px 0 2px; letter-spacing: .03em; }
+.nn-allday span { cursor: pointer; }
+.nn-then { padding: 4px 0 8px 50px; display: flex; flex-direction: column; gap: 5px; font-size: 12px; }
+.nn-then > div { display: flex; align-items: center; gap: 8px; cursor: pointer; min-width: 0; }
+.nn-then i { width: 6px; height: 6px; border-radius: 1px; flex: none; }

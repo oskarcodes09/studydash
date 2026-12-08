@@ -379,6 +379,10 @@
       ${b.removed ? '<span class="pill warn">removed from calendar</span>' : ''}${!b.subjectId ? '<span class="pill">no subject</span>' : ''}${b.notes ? '<span class="pill">note</span>' : ''}</div></div>
     </div>`;
   }
+  function dueLabel(t) {
+    const d = C.daysUntil(t, T()), time = new Date(t).getHours() || new Date(t).getMinutes() ? ' ' + fmtTime(t) : '';
+    return (d === 0 ? 'today' : d === 1 ? 'tomorrow' : d === -1 ? 'yesterday' : fmtDate(t)) + time;
+  }
   function taskItem(t) {
     const col = subjColor(t.subjectId);
     const overdue = !t.completed && t.due && t.due < C.startOfDay(T());
@@ -387,7 +391,8 @@
       <span class="bar" style="background:${esc(col)}"></span>
       <button class="check ${t.completed ? 'on' : ''}" data-action="toggle-task" data-id="${esc(t.id)}" aria-label="Complete">${ICON.check}</button>
       <div class="grow"><div class="title">${esc(t.title)}</div>
-      <div class="sub"><span class="tag" style="--tc:${esc(kc ? kc.color : t.kind === 'other' ? '#6b717c' : C.STUDY_COLOR)}">${esc(label)}</span>${t.subjectId ? esc(subjName(t.subjectId)) : ''}${t.due ? ' · due ' + esc(fmtDate(t.due)) : ''}${overdue ? ' <span class="pill danger">overdue</span>' : ''}</div></div>
+      <div class="sub"><span class="tag" style="--tc:${esc(kc ? kc.color : t.kind === 'other' ? '#6b717c' : C.STUDY_COLOR)}">${esc(label)}</span>${t.subjectId ? esc(subjName(t.subjectId)) : ''}${t.due ? ' · due ' + esc(dueLabel(t.due)) : ''}${overdue ? ' <span class="pill danger">overdue</span>' : ''}</div>
+      ${t.steps && t.steps.length ? `<div class="tprog"><div class="progress"><span style="width:${Math.round((t.progress || 0) * 100)}%"></span></div><span>${t.steps.filter(x => x.done).length}/${t.steps.length}</span></div>` : ''}</div>
     </div>`;
   }
   /* ---- categories & terminal helpers ---- */
@@ -445,10 +450,14 @@
     const tomorrow = !cur && !next ? C.agenda(state, dEnd, C.addDays(dEnd, 1)).filter(e => !e.allDay)[0] : null;
     const until = ms => { const m = Math.max(1, Math.round(ms / 60000)); return m < 60 ? m + 'm' : Math.floor(m / 60) + 'h' + (m % 60 ? ' ' + String(m % 60).padStart(2, '0') + 'm' : ''); };
     const evLine = (e, lbl, sub) => `<div class="nn-row" data-action="${e.category === 'study' ? 'open-block' : 'open-event'}" data-key="${esc(e.key)}"><span class="nn-lbl" style="color:${esc(CAT[e.category].color)}">${lbl}</span><div class="grow"><div class="nn-title">${esc(e.category === 'study' && subj(e.subjectId) ? subjName(e.subjectId) : e.title)}</div><div class="small faint">${sub}</div></div>${tag(e.category)}</div>`;
-    if (cur || next || tomorrow) {
+    const then = todayEv.filter(e => e.start > now && (!next || e.key !== next.key)).slice(0, 3);
+    const allDay = C.agenda(state, dStart, dEnd).filter(e => e.allDay);
+    if (cur || next || tomorrow || allDay.length) {
       h += `<div class="card nownext">`;
+      if (allDay.length) h += `<div class="nn-allday">${allDay.map(e => `<span data-action="open-event" data-key="${esc(e.key)}">${esc(e.title)}</span>`).join(' · ')}</div>`;
       if (cur) h += evLine(cur, 'NOW', `${fmtTime(cur.start)}–${fmtTime(cur.end)} · ${until(cur.end - now)} left`) + `<div class="progress thin"><span style="width:${((now - cur.start) / (cur.end - cur.start) * 100).toFixed(1)}%;background:${esc(CAT[cur.category].color)}"></span></div>`;
       if (next) h += evLine(next, 'NEXT', `${fmtTime(next.start)} · in ${until(next.start - now)}`);
+      if (then.length) h += `<div class="nn-then">${then.map(e => `<div data-action="${e.category === 'study' ? 'open-block' : 'open-event'}" data-key="${esc(e.key)}"><span class="faint">${fmtTime(e.start)}</span><i style="background:${esc(CAT[e.category].color)}"></i><span class="ell">${esc(e.title)}</span></div>`).join('')}${todayEv.filter(e => e.start > now).length > then.length + (next ? 1 : 0) ? `<div class="faint" data-action="goto" data-view="calendar">MORE IN CALENDAR ›</div>` : ''}</div>`;
       if (tomorrow) h += evLine(tomorrow, 'TMRW', `Nothing else today · first up ${fmtTime(tomorrow.start)}`);
       h += `</div>`;
     }
@@ -470,9 +479,15 @@
       h += `<div class="card"><div class="card-t">HABITS</div><div class="small muted" style="margin:4px 0 0">Build your system one small habit at a time.</div><div class="btns"><button class="btn sm" data-action="new-habit">${ICON.plus} FIRST HABIT</button></div></div>`;
     }
 
-    // 4 · rest of today
-    const rest = C.agenda(state, dStart, dEnd).filter(e => e.allDay || (e.end > now && e !== cur && (!next || e.key !== next.key)) || (e.category === 'study' && e.end <= now && !e.completed));
-    if (rest.length) h += `<div class="section-t">LATER TODAY</div><div class="list">${rest.map(e => agendaRow(e)).join('')}</div>`;
+    // 4 · tasks with progress
+    const tt = C.todayTasks(state, now);
+    h += `<div class="section-t" data-action="goto" data-view="tasks" style="cursor:pointer">TASKS${tt.overdue ? ` <span class="down">${tt.overdue} OVERDUE</span>` : ''}<span class="grow"></span></div>`;
+    h += `<div class="card tasksum">`;
+    if (tt.total) h += `<div class="row between"><span class="small">TODAY <b>${tt.done}/${tt.total}</b></span><span class="small faint">${Math.round(tt.pct * 100)}%</span></div><div class="progress big"><span style="width:${Math.round(tt.pct * 100)}%"></span></div>`;
+    else h += `<div class="small faint">NOTHING DUE TODAY${tt.list.length ? ' · NEXT UP:' : ''}</div>`;
+    h += tt.list.length ? `<div class="list" style="margin-top:10px">${tt.list.slice(0, 4).map(taskItem).join('')}</div>${tt.list.length > 4 ? `<div class="small faint" style="margin-top:6px" data-action="goto" data-view="tasks">+${tt.list.length - 4} MORE ›</div>` : ''}`
+      : `<div class="small muted" style="margin-top:6px">${tt.done ? 'All tasks done. ' : ''}Nothing open.</div>`;
+    h += `<div class="btns" style="margin-top:8px"><button class="btn sm ghost" data-action="new-task">${ICON.plus} TASK</button></div></div>`;
 
     // 5 · this week, folded
     const ids = cats().map(c => c.id), wk = {}; let tot = 0;
@@ -991,15 +1006,26 @@
   }
 
   function openTaskEditor(id) {
-    const t = id ? state.tasks[id] : null;
-    openSheet(`<h2>${t ? 'Edit task' : 'New task'}</h2><form data-form="task" data-id="${esc(id || '')}">
-      <label class="f"><span>Title</span><input type="text" name="title" required value="${esc(t ? t.title : '')}" placeholder="e.g. Physics problem set 4"></label>
-      <div class="two"><label class="f"><span>Type</span><select name="type">${[['assignment', 'Assignment (study)'], ['revision', 'Revision (study)'], ...otherCats().map(c => [c.id, c.label]), ['other', 'Other']].map(([k, l]) => `<option value="${esc(k)}" ${(t ? t.type : 'assignment') === k ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
-      <label class="f"><span>Subject</span><select name="subjectId">${subjectOptions(t && t.subjectId)}</select></label></div>
-      <label class="f"><span>Deadline</span><input type="datetime-local" name="due" value="${esc(toLocalInput(t ? t.due : 0))}"></label>
-      <label class="f"><span>Notes</span><textarea name="notes" placeholder="Optional">${esc(t ? t.notes || '' : '')}</textarea></label>
-      <button class="btn primary block" type="submit">${t ? 'Save' : 'Add task'}</button>
-      ${t ? `<div class="btns"><button type="button" class="btn danger block" data-action="delete-task" data-id="${esc(id)}">Delete task</button></div>` : ''}</form>`);
+    openSheet(() => {
+      const t = id ? state.tasks[id] : null;
+      if (id && (!t || t.deleted)) return null;
+      const steps = t ? (t.steps || []) : [], doneN = steps.filter(x => x.done).length, pct = steps.length ? Math.round(doneN / steps.length * 100) : 0;
+      const stepsUi = t ? `<h3>STEPS ${steps.length ? `<span class="faint">${doneN}/${steps.length} · ${t.completed ? 100 : pct}%</span>` : ''}</h3>
+        ${steps.length ? `<div class="progress" style="margin-bottom:8px"><span style="width:${t.completed ? 100 : pct}%"></span></div>` : ''}
+        <div class="steps">${steps.map(x => `<div class="step ${x.done ? 'done' : ''}"><button type="button" class="check ${x.done ? 'on' : ''}" data-action="step-toggle" data-id="${esc(id)}" data-s="${esc(x.id)}" aria-label="Toggle step">${ICON.check}</button><span class="grow">${esc(x.title)}</span><button type="button" class="icon-btn" data-action="step-del" data-id="${esc(id)}" data-s="${esc(x.id)}" aria-label="Remove step">✕</button></div>`).join('')}</div>
+        <div class="row" style="margin-top:6px"><input type="text" id="newStep" placeholder="Add a step…" class="grow" enterkeyhint="done" aria-label="New step"><button type="button" class="btn" data-action="step-add" data-id="${esc(id)}">${ICON.plus}</button></div>
+        <div class="small faint" style="margin-top:6px">Break it into steps you can finish in one sitting. The task completes when every step is done.</div>` : '';
+      return `<h2>${t ? esc(t.title) : 'New task'}</h2>${stepsUi}
+        ${t ? '<h3>DETAILS</h3>' : ''}<form data-form="task" data-id="${esc(id || '')}">
+        <label class="f"><span>Title</span><input type="text" name="title" required value="${esc(t ? t.title : '')}" placeholder="e.g. Physics problem set 4"></label>
+        <div class="two"><label class="f"><span>Type</span><select name="type">${[['assignment', 'Assignment (study)'], ['revision', 'Revision (study)'], ...otherCats().map(c => [c.id, c.label]), ['other', 'Other']].map(([k, l]) => `<option value="${esc(k)}" ${(t ? t.type : 'assignment') === k ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
+        <label class="f"><span>Subject</span><select name="subjectId">${subjectOptions(t && t.subjectId)}</select></label></div>
+        <label class="f"><span>Deadline</span><input type="datetime-local" name="due" value="${esc(toLocalInput(t ? t.due : 0))}"></label>
+        ${t ? '' : `<label class="f"><span>Steps (optional, one per line)</span><textarea name="steps" placeholder="Read chapter 3&#10;Questions 1–6&#10;Check answers"></textarea></label>`}
+        <label class="f"><span>Notes</span><textarea name="notes" placeholder="Optional">${esc(t ? t.notes || '' : '')}</textarea></label>
+        <button class="btn primary block" type="submit">${t ? 'Save' : 'Add task'}</button>
+        ${t ? `<div class="btns"><button type="button" class="btn danger block" data-action="delete-task" data-id="${esc(id)}">Delete task</button></div>` : ''}</form>`;
+    });
   }
 
   function openSessionEditor(id, preset) {
@@ -1371,7 +1397,7 @@
     if (!el) return;
     const a = el.dataset.action, d = el.dataset;
     if (el.tagName === 'INPUT' && el.type !== 'button') return; // handled on change
-    if (['toggle-block', 'toggle-task', 'mark-study', 'set-cat', 'habit-check', 'habit-day', 'pick-color', 'topic-cycle', 'topic-del'].includes(a)) ev.stopPropagation();
+    if (['toggle-block', 'toggle-task', 'mark-study', 'set-cat', 'habit-check', 'habit-day', 'step-toggle', 'step-del', 'pick-color', 'topic-cycle', 'topic-del'].includes(a)) ev.stopPropagation();
     if (el.tagName === 'A' && d.action) ev.preventDefault();
     switch (a) {
       case 'goto': closeSheet(); ui.view = d.view; render(); break;
@@ -1417,6 +1443,27 @@
 
       case 'toggle-task': commit(s => { const t = Object.assign({}, s.tasks[d.id]); t.completed = !t.completed; t.completedAt = t.completed ? T() : 0; putRec('tasks', t); }); break;
       case 'open-task': openTaskEditor(d.id); break;
+      case 'step-toggle': {
+        const t = state.tasks[d.id]; if (!t) break;
+        const steps = (t.steps || []).map(x => x.id === d.s ? Object.assign({}, x, { done: !x.done }) : x);
+        const all = steps.length && steps.every(x => x.done), was = !!t.completed;
+        commit(() => putRec('tasks', Object.assign({}, t, { steps, completed: all, completedAt: all ? (t.completedAt || T()) : 0 })));
+        if (all && !was) toast('All steps done — task complete ✓');
+        break;
+      }
+      case 'step-add': {
+        const inp = $('#newStep'), title = inp && inp.value.trim(); if (!title) break;
+        const t = state.tasks[d.id];
+        commit(() => putRec('tasks', Object.assign({}, t, { steps: (t.steps || []).concat({ id: C.uid(), title, done: false }), completed: false, completedAt: 0 })));
+        setTimeout(() => { const i = $('#newStep'); if (i) i.focus(); }, 30);
+        break;
+      }
+      case 'step-del': {
+        const t = state.tasks[d.id]; if (!t) break;
+        const steps = (t.steps || []).filter(x => x.id !== d.s), all = steps.length > 0 && steps.every(x => x.done);
+        commit(() => putRec('tasks', Object.assign({}, t, { steps, completed: steps.length ? all : t.completed })));
+        break;
+      }
       case 'new-task': openTaskEditor(null); break;
       case 'delete-task': if (confirm('Delete this task?')) { commit(s => putRec('tasks', Object.assign({}, s.tasks[d.id], { deleted: true }))); closeSheet(); } break;
       case 'task-week': ui.taskWeek = +d.dir === 0 ? ws(T()) : C.addDays(ui.taskWeek, 7 * +d.dir); render(); break;
@@ -1557,6 +1604,9 @@
       case 'import-json': importFile(el.files[0]); el.value = ''; break;
     }
   });
+  document.addEventListener('keydown', ev => {
+    if (ev.key === 'Enter' && ev.target && ev.target.id === 'newStep') { ev.preventDefault(); const b = document.querySelector('[data-action=step-add]'); if (b) b.click(); }
+  });
   document.addEventListener('input', ev => {
     if (ev.target.name === 'progress') { const v = $('#progVal'); if (v) v.textContent = ev.target.value + '%'; }
   });
@@ -1570,7 +1620,8 @@
       case 'block': commit(() => setMeta(f.dataset.key, { subjectId: v.subjectId || null, notes: v.notes.trim() })); toast('Saved'); closeSheet(); break;
       case 'task': {
         const id = f.dataset.id || C.uid(), prev = state.tasks[id] || { completed: false, createdAt: T() };
-        commit(() => putRec('tasks', Object.assign({}, prev, { id, title: v.title.trim(), type: v.type, subjectId: v.subjectId || null, due: fromLocalInput(v.due), notes: v.notes.trim() })));
+        const newSteps = !f.dataset.id && v.steps ? v.steps.split('\n').map(x => x.trim()).filter(Boolean).map(x => ({ id: C.uid(), title: x, done: false })) : null;
+        commit(() => putRec('tasks', Object.assign({}, prev, { id, title: v.title.trim(), type: v.type, subjectId: v.subjectId || null, due: fromLocalInput(v.due), notes: v.notes.trim() }, newSteps ? { steps: newSteps } : {})));
         closeSheet(); toast(f.dataset.id ? 'Task saved' : 'Task added'); break;
       }
       case 'session': {

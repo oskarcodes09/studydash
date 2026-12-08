@@ -303,8 +303,27 @@
   function manualTasks(state) {
     return Object.values(state.tasks).filter(t => !t.deleted).map(t => ({
       ref: 'task:' + t.id, id: t.id, kind: t.type || 'other', title: t.title, subjectId: t.subjectId || null,
-      due: t.due || 0, completed: !!t.completed, completedAt: t.completedAt || 0, notes: t.notes || ''
+      due: t.due || 0, completed: !!t.completed, completedAt: t.completedAt || 0, notes: t.notes || '',
+      steps: (t.steps || []).filter(x => x && x.title), progress: taskProgress(t)
     }));
+  }
+  /** Share of steps done (null when the task has no steps); a completed task counts as 100%. */
+  function taskProgress(t) {
+    const st = (t.steps || []).filter(x => x && x.title);
+    if (!st.length) return t.completed ? 1 : null;
+    return t.completed ? 1 : st.filter(x => x.done).length / st.length;
+  }
+  /** Tasks for Home: overdue, due today, in progress, then the next ones; plus today's done count. */
+  function todayTasks(state, nowT) {
+    nowT = nowT || Date.now();
+    const d0 = startOfDay(nowT), d1 = addDays(d0, 1), all = manualTasks(state);
+    const doneToday = all.filter(t => t.completed && t.completedAt >= d0 && t.completedAt < d1);
+    const open = all.filter(t => !t.completed);
+    const dueToday = open.filter(t => t.due && t.due < d1);
+    const rank = t => t.due && t.due < d0 ? 0 : t.due && t.due < d1 ? 1 : (t.progress > 0 ? 2 : t.due ? 3 : 4);
+    const list = open.slice().sort((a, b) => (rank(a) - rank(b)) || ((a.due || 9e15) - (b.due || 9e15)) || ((b.progress || 0) - (a.progress || 0)));
+    const doneDue = doneToday.length, total = dueToday.length + doneDue;
+    return { list, dueToday, doneToday, total, done: doneDue, pct: total ? doneDue / total : null, overdue: open.filter(t => t.due && t.due < d0).length };
   }
   function liveSessions(state) {
     return Object.values(state.sessions).filter(s => !s.deleted && s.end > s.start).sort((a, b) => b.start - a.start);
@@ -536,7 +555,7 @@
     eventKey, parseGEvent, reconcileCalendar, containsWord, matchSubject, isStudyEvent, subjectIdForEvent,
     guessSubjectName, autoCreateSubjects, calendarSynced, liveSubjects,
     studyBlocks, nonStudyEvents, manualTasks, liveSessions, weekTasks, actualMs, plannedMs, efficiency, bySubject,
-    upcomingExams, examProgress, sessionsCsv,
+    upcomingExams, examProgress, sessionsCsv, taskProgress, todayTasks,
     habitStartDay: habitStart, dayKey, fromDayKey, POINTS, STAGES, MOONS, liveHabits, habitLog, habitLogs, habitScheduledOn, weekCount, habitConsistency, levelUpReady, growth,
     liveInbox, inboxReviewDue, AUTO_K, SRBAI, MAX_FORMING, estAutomaticity, habitPhase, autoCheckDue, srbaiScore, newHabitReadiness
   };
