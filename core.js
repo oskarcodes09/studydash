@@ -340,9 +340,26 @@
     const done = all.filter(x => x.completed).length;
     return { items: all, done, total: all.length, pct: all.length ? Math.round(done / all.length * 100) : 0 };
   }
+  /* ---------- Sessions: one tracking system, two kinds ----------
+     'study' = time on a subject (timer, logged, or a confirmed calendar block)
+     'task'  = time spent working on a task (timer started from a task). Never mixed in study hours. */
+  function sessionKind(s) { return s.kind || (s.taskRef && String(s.taskRef).startsWith('task:') ? 'task' : 'study'); }
+  function taskCategory(state, t) {
+    const ids = (state.settings.categories || []).map(c => c.id);
+    if (!t) return fallbackOf(state);
+    if (ids.includes(t.type)) return t.type;
+    if (t.type === 'assignment' || t.type === 'revision') return ids.includes('school') ? 'school' : 'study';
+    return fallbackOf(state);
+  }
+  function sessionCategory(state, s) {
+    if (sessionKind(s) === 'study') return 'study';
+    const t = state.tasks[String(s.taskRef || '').slice(5)];
+    return t ? taskCategory(state, t) : (s.category || fallbackOf(state));
+  }
   function actualMs(state, from, to, subjectId) {
     let ms = 0;
     for (const s of liveSessions(state)) {
+      if (sessionKind(s) !== 'study') continue;
       if (subjectId !== undefined && (s.subjectId || null) !== subjectId) continue;
       ms += overlap(s.start, s.end, from, to);
     }
@@ -368,7 +385,7 @@
   }
   function bySubject(state, from, to) {
     const map = new Map();
-    for (const s of liveSessions(state)) {
+    for (const s of liveSessions(state).filter(x => sessionKind(x) === 'study')) {
       const ms = overlap(s.start, s.end, from, to);
       if (!ms) continue;
       const k = s.subjectId || null;
@@ -457,24 +474,116 @@
     return c.of >= 6 && c.pct >= 0.85;
   }
   /** Growth of the personal system: points and completions per category; never decreases with missed days. */
-  function growth(state) {
-    const byCat = {}; let total = 0, points = 0;
+  /* ---------- Statistics (real data only) ---------- */
+  function taskMs(state, from, to, cat) {
+    let ms = 0;
+    for (const x of liveSessions(state)) {
+      if (sessionKind(x) !== 'task') continue;
+      if (cat && sessionCategory(state, x) !== cat) continue;
+      ms += overlap(x.start, x.end, from, to);
+    }
+    return ms;
+  }
+  function taskTimeById(state, id) { return liveSessions(state).filter(x => x.taskRef === 'task:' + id).reduce((a, x) => a + x.end - x.start, 0); }
+  function tasksDoneIn(state, from, to, cat) {
+    return Object.values(state.tasks).filter(t => !t.deleted && t.completed && t.completedAt >= from && t.completedAt < to && (!cat || taskCategory(state, t) === cat));
+  }
+  function hasCat(state, id) { return (state.settings.categories || []).some(c => c.id === id); }
+  /** Day statistics. cat filters to one category ('study' = study only). School = school hours from the calendar that have already passed. */
+  function dayStats(state, day, cat, nowT) {
+    nowT = nowT || Date.now();
+    const d0 = startOfDay(day), d1 = addDays(d0, 1), upTo = Math.min(d1, Math.max(d0, nowT));
+    const study = !cat || cat === 'study' ? actualMs(state, d0, d1) : 0;
+    const task = cat === 'study' ? 0 : taskMs(state, d0, d1, cat || undefined);
+    const school = (!cat || cat === 'school') && hasCat(state, 'school') ? scheduledMs(state, d0, upTo, 'school') : 0;
+    const done = cat === 'study' ? [] : tasksDoneIn(state, d0, d1, cat || undefined);
+    const open = cat === 'study' ? [] : manualTasks(state).filter(t => !t.completed && t.due && t.due < d1 && (!cat || taskCategory(state, state.tasks[t.id]) === cat));
+    return { day: d0, study, task, school, productive: study + task + school, focus: study + task, done: done.length, remaining: open.length };
+  }
+  function sumDays(days) {
+    const o = { study: 0, task: 0, school: 0, productive: 0, focus: 0, done: 0 };
+    for (const d of days) for (const k in o) o[k] += d[k];
+    return o;
+  }
+  function weekStats(state, ws, cat, nowT, weekStartsOn) {
+    nowT = nowT || Date.now();
+    const days = []; for (let i = 0; i < 7; i++) days.push(dayStats(state, addDays(ws, i), cat, nowT));
+    const prevDays = []; for (let i = 0; i < 7; i++) prevDays.push(dayStats(state, addDays(ws, i - 7), cat, nowT));
+    const total = sumDays(days), prev = sumDays(prevDays);
+    const elapsed = nowT < ws ? 0 : Math.min(7, Math.floor((startOfDay(nowT) - ws) / DAY) + 1);
+    let avg4 = 0; for (let w = 1; w <= 4; w++) { const wd = []; for (let i = 0; i < 7; i++) wd.push(dayStats(state, addDays(ws, i - 7 * w), cat, nowT)); avg4 += sumDays(wd).productive / 4; }
+    return { days, total, prev, elapsed, avgStudy: elapsed ? total.study / elapsed : 0, avg4Productive: avg4 };
+  }
+  /** Active day = at least 15 focused minutes, a completed task, or a habit done. */
+  function activeDaySet(state) {
+    const set = new Set(), focus = new Map();
+    for (const x of liveSessions(state)) { const k = dayKey(x.start); focus.set(k, (focus.get(k) || 0) + (x.end - x.start)); }
+    for (const [k, ms] of focus) if (ms >= 15 * 60000) set.add(k);
+    for (const t of Object.values(state.tasks)) if (!t.deleted && t.completed && t.completedAt) set.add(dayKey(t.completedAt));
+    for (const l of Object.values(state.habitLogs || {})) if (!l.deleted && state.habits[l.habitId] && !state.habits[l.habitId].deleted) set.add(l.date);
+    return set;
+  }
+  function monthStats(state, monthStart, cat, nowT, weekStartsOn) {
+    nowT = nowT || Date.now();
+    const m0 = startOfMonth(monthStart), mEnd = (() => { const d = new Date(m0); d.setMonth(d.getMonth() + 1); return d.getTime(); })();
+    const days = []; for (let d = m0; d < mEnd && d <= nowT; d = addDays(d, 1)) days.push(dayStats(state, d, cat, nowT));
+    const total = sumDays(days), act = activeDaySet(state);
+    const activeN = days.filter(d => act.has(dayKey(d.day))).length;
+    const weeks = []; const cw = startOfWeek(nowT, weekStartsOn);
+    for (let i = 11; i >= 0; i--) { const w0 = addDays(cw, -7 * i); const wd = []; for (let j = 0; j < 7; j++) wd.push(dayStats(state, addDays(w0, j), cat, nowT)); const t = sumDays(wd); weeks.push({ ws: w0, study: t.study, task: t.task, school: t.school, productive: t.productive }); }
+    return { total, days, elapsed: days.length, active: activeN, consistency: days.length ? activeN / days.length : null, weeks };
+  }
+
+  /* ---------- Progression: energy from real work (never from plans or bare clicks) ----------
+     1 energy per tracked focused minute (study + task time), completed tasks 20 (+5 per step, max 4 steps,
+     at most 6 tasks per day count), habits 10 (minimum version 6). Nothing decays: missed days pause growth. */
+  const ENERGY = { task: 20, step: 5, maxSteps: 4, tasksPerDay: 6 };
+  const STAGE_E = [[0, 'Dust'], [60, 'Spark'], [600, 'Protostar'], [3000, 'Star'], [9000, 'System'], [24000, 'Constellation'], [60000, 'Galaxy']];
+  const MOON_E = [300, 1200, 3000, 6000, 12000, 24000];
+  function workEvents(state) {
+    const ev = [];   // {t, cat, e, kind}
+    for (const x of liveSessions(state)) ev.push({ t: x.start, cat: sessionCategory(state, x), e: Math.round((x.end - x.start) / 60000), kind: sessionKind(x) });
+    const perDay = new Map();
+    for (const t of Object.values(state.tasks).filter(t => !t.deleted && t.completed && t.completedAt).sort((a, b) => a.completedAt - b.completedAt)) {
+      const k = dayKey(t.completedAt), n = perDay.get(k) || 0; if (n >= ENERGY.tasksPerDay) continue; perDay.set(k, n + 1);
+      const steps = Math.min(ENERGY.maxSteps, (t.steps || []).filter(x => x && x.title).length);
+      ev.push({ t: t.completedAt, cat: taskCategory(state, t), e: ENERGY.task + ENERGY.step * steps, kind: 'taskdone' });
+    }
     for (const l of Object.values(state.habitLogs || {})) {
-      if (l.deleted) continue;
-      const h = (state.habits || {})[l.habitId];
-      if (!h || h.deleted) continue;
-      const c = h.category || 'life', p = l.tiny ? POINTS.tiny : POINTS.full;
-      byCat[c] = byCat[c] || { id: c, points: 0, completions: 0 };
-      byCat[c].points += p; byCat[c].completions++;
-      total++; points += p;
+      if (l.deleted) continue; const h = state.habits[l.habitId]; if (!h || h.deleted) continue;
+      ev.push({ t: l.at || fromDayKey(l.date) + 12 * 3600e3, cat: h.category || fallbackOf(state), e: l.tiny ? POINTS.tiny : POINTS.full, kind: 'habit' });
     }
-    let stage = STAGES[0], next = null;
-    for (let i = 0; i < STAGES.length; i++) if (total >= STAGES[i][0]) { stage = STAGES[i]; next = STAGES[i + 1] || null; }
-    for (const c of Object.values(byCat)) {
-      c.moons = MOONS.filter(m => c.completions >= m).length;
-      c.nextMoon = MOONS.find(m => c.completions < m) || null;
+    return ev;
+  }
+  function growth(state, nowT) {
+    nowT = nowT || Date.now();
+    const byCat = {}; let energy = 0, actions = 0, today = 0, week = 0;
+    const d0 = startOfDay(nowT), w0 = startOfWeek(nowT, state.settings.weekStartsOn);
+    for (const e of workEvents(state)) {
+      const c = byCat[e.cat] = byCat[e.cat] || { id: e.cat, energy: 0, points: 0, completions: 0 };
+      c.energy += e.e; c.points += e.e; c.completions++; energy += e.e; actions++;
+      if (e.t >= d0) today += e.e; if (e.t >= w0) week += e.e;
     }
-    return { byCat, total, points, stage: stage[1], stageAt: stage[0], next: next ? { name: next[1], at: next[0] } : null, stars: Math.min(360, Math.floor(total / 2)) };
+    let stage = STAGE_E[0], next = null, idx = 0;
+    for (let i = 0; i < STAGE_E.length; i++) if (energy >= STAGE_E[i][0]) { stage = STAGE_E[i]; next = STAGE_E[i + 1] || null; idx = i; }
+    for (const c of Object.values(byCat)) { c.moons = MOON_E.filter(m => c.energy >= m).length; c.nextMoon = MOON_E.find(m => c.energy < m) || null; }
+    const days = activeDaySet(state);
+    return { byCat, energy, total: actions, actions, points: energy, today, week, stage: stage[1], stageIndex: idx, stageAt: stage[0],
+      next: next ? { name: next[1], at: next[0] } : null, progress: next ? (energy - stage[0]) / (next[0] - stage[0]) : 1,
+      activeDays: days.size, stars: Math.min(400, days.size) };
+  }
+  function milestones(state, nowT) {
+    const focusMin = liveSessions(state).reduce((a, x) => a + (x.end - x.start), 0) / 60000;
+    const tasks = Object.values(state.tasks).filter(t => !t.deleted && t.completed).length;
+    const days = activeDaySet(state).size;
+    const formed = Object.values(state.habits || {}).filter(h => !h.deleted && h.automaticAt).length;
+    const list = [];
+    for (const h of [1, 10, 50, 100, 250, 500]) list.push({ id: 'h' + h, group: 'FOCUS', label: `${h} focused hour${h > 1 ? 's' : ''}`, value: focusMin / 60, goal: h });
+    for (const n of [1, 10, 50, 100, 250]) list.push({ id: 't' + n, group: 'TASKS', label: `${n} task${n > 1 ? 's' : ''} completed`, value: tasks, goal: n });
+    for (const n of [7, 30, 100, 200]) list.push({ id: 'd' + n, group: 'DAYS', label: `${n} active days`, value: days, goal: n });
+    for (const n of [1, 3]) list.push({ id: 'f' + n, group: 'HABITS', label: `${n} habit${n > 1 ? 's' : ''} formed`, value: formed, goal: n });
+    for (const m of list) { m.done = m.value >= m.goal; m.progress = Math.min(1, m.value / m.goal); }
+    return list;
   }
   /* ---------- Habit formation (Lally et al. 2010; SRBAI, Gardner et al. 2012) ----------
    Automaticity grows asymptotically with repetitions; the median plateau (95% of max) was ~66 days of
@@ -556,6 +665,7 @@
     guessSubjectName, autoCreateSubjects, calendarSynced, liveSubjects,
     studyBlocks, nonStudyEvents, manualTasks, liveSessions, weekTasks, actualMs, plannedMs, efficiency, bySubject,
     upcomingExams, examProgress, sessionsCsv, taskProgress, todayTasks,
+    sessionKind, taskCategory, sessionCategory, taskMs, taskTimeById, tasksDoneIn, dayStats, weekStats, monthStats, activeDaySet, ENERGY, STAGE_E, MOON_E, milestones,
     habitStartDay: habitStart, dayKey, fromDayKey, POINTS, STAGES, MOONS, liveHabits, habitLog, habitLogs, habitScheduledOn, weekCount, habitConsistency, levelUpReady, growth,
     liveInbox, inboxReviewDue, AUTO_K, SRBAI, MAX_FORMING, estAutomaticity, habitPhase, autoCheckDue, srbaiScore, newHabitReadiness
   };

@@ -265,22 +265,29 @@ test('habits: consistency ignores unfinished today and never goes negative', () 
   assert.deepStrictEqual([k.done, k.of], [3, 4], 'current week with 0 done adds nothing');
 });
 
-test('habits: growth accumulates, tiny version still counts, unlocks moons and stages', () => {
+test('progression: energy from habits, tasks and tracked minutes; caps; nothing from plans', () => {
   const s = C.emptyState();
   s.habits.a = hab('a', { category: 'study' }); s.habits.b = hab('b', { category: 'life' });
-  for (let i = 0; i < 12; i++) logOn(s, 'a', C.addDays(D0, -i), i % 2 === 0);
+  for (let i = 0; i < 12; i++) logOn(s, 'a', C.addDays(D0, -i), i % 2 === 0);   // 6 tiny + 6 full
   for (let i = 0; i < 9; i++) logOn(s, 'b', C.addDays(D0, -i));
-  const g = C.growth(s);
-  assert.strictEqual(g.total, 21);
-  assert.strictEqual(g.byCat.study.points, 6 * 6 + 6 * 10);
-  assert.strictEqual(g.byCat.study.moons, 1);   // >= 10 completions
-  assert.strictEqual(g.byCat.life.moons, 0);
-  assert.strictEqual(g.stage, 'Protostar');     // >= 20
-  assert.strictEqual(g.next.name, 'Star');
-  // unchecking removes only that completion; archiving keeps progress
-  s.habitLogs['b|' + C.dayKey(D0)].deleted = true;
-  s.habits.b.status = 'archived';
-  assert.strictEqual(C.growth(s).total, 20);
+  let g = C.growth(s, D0);
+  assert.strictEqual(g.energy, 6 * 6 + 6 * 10 + 9 * 10);
+  assert.strictEqual(g.stage, 'Spark');
+  // tracked study minutes count 1:1, calendar plans do not
+  s.sessions.x = { id: 'x', subjectId: null, start: D0 - 3 * 3600e3, end: D0 - 3600e3, updatedAt: 1 };       // 120 min study
+  s.tasks.t = { id: 't', title: 'Essay', type: 'assignment', updatedAt: 1, steps: [{ id: 1, title: 'a', done: true }, { id: 2, title: 'b', done: true }] };
+  s.sessions.y = { id: 'y', taskRef: 'task:t', kind: 'task', start: D0 - 5 * 3600e3, end: D0 - 4.5 * 3600e3, updatedAt: 1 };   // 30 min task time
+  s.tasks.t.completed = true; s.tasks.t.completedAt = D0 - 3600e3;
+  g = C.growth(s, D0);
+  assert.strictEqual(g.energy, 186 + 120 + 30 + 20 + 10);
+  // at most 6 tasks per day count
+  for (let i = 0; i < 10; i++) s.tasks['q' + i] = { id: 'q' + i, title: 'q', type: 'other', completed: true, completedAt: D0 + i, updatedAt: 1 };
+  assert.strictEqual(C.growth(s, D0).energy - g.energy, 5 * 20, '6 per day incl. the essay');
+  // unchecking a task removes its energy (real work only)
+  s.tasks.q0.completed = false;
+  assert.strictEqual(C.growth(s, D0).energy - g.energy, 5 * 20, 'next task slides into the cap');
+  assert.strictEqual(C.milestones(s, D0).find(m => m.id === 'h1').done, true, '150 tracked minutes -> first focused hour');
+  assert.strictEqual(C.milestones(s, D0).find(m => m.id === 'h10').done, false);
 });
 
 test('habits: level-up suggestion after two consistent weeks', () => {
@@ -366,4 +373,37 @@ test('tasks: step progress and today list', () => {
   const t = C.todayTasks(s, now);
   assert.deepStrictEqual(t.list.map(x => x.id), ['b', 'a', 'd'], 'overdue first, then due today, then no-deadline');
   assert.deepStrictEqual([t.done, t.total, t.overdue], [1, 3, 1]);
+});
+
+
+test('stats: study vs task time never mixed; categories; school elapsed only; week/month', () => {
+  const s = base();
+  const day = Date.parse('2026-12-08T00:00:00'), now = Date.parse('2026-12-08T14:00:00');
+  s.subjects.m = { id: 'm', name: 'Mathematics', color: '#fff', updatedAt: 1 };
+  s.sessions.a = { id: 'a', subjectId: 'm', start: Date.parse('2026-12-08T07:00:00'), end: Date.parse('2026-12-08T08:30:00'), updatedAt: 1 };            // 1.5h study
+  s.tasks.w = { id: 'w', title: 'Report', type: 'work', updatedAt: 1 };
+  s.tasks.h = { id: 'h', title: 'Homework', type: 'assignment', due: Date.parse('2026-12-08T20:00:00'), updatedAt: 1 };
+  s.sessions.b = { id: 'b', taskRef: 'task:w', kind: 'task', start: Date.parse('2026-12-08T12:00:00'), end: Date.parse('2026-12-08T12:45:00'), updatedAt: 1 }; // 45m work task
+  s.sessions.c = { id: 'c', taskRef: 'task:h', start: Date.parse('2026-12-08T13:00:00'), end: Date.parse('2026-12-08T13:30:00'), updatedAt: 1 };              // 30m school task (kind inferred)
+  s.tasks.w.completed = true; s.tasks.w.completedAt = Date.parse('2026-12-08T12:50:00');
+  C.reconcileCalendar(s, CAL, [gev('s1', 'School', '2026-12-08T09:00:00', '2026-12-08T16:00:00')], W0, W1, 1);   // 7h school, 5h elapsed at 14:00
+  const d = C.dayStats(s, day, null, now);
+  assert.strictEqual(d.study, 1.5 * 3600e3, 'study = study sessions only');
+  assert.strictEqual(d.task, 75 * 60e3, 'task time separate');
+  assert.strictEqual(d.school, 5 * 3600e3, 'only elapsed school hours');
+  assert.strictEqual(d.productive, d.study + d.task + d.school);
+  assert.deepStrictEqual([d.done, d.remaining], [1, 1]);
+  assert.strictEqual(C.actualMs(s, day, C.addDays(day, 1)), 1.5 * 3600e3, 'analytics study hours unchanged by task sessions');
+  const sc = C.dayStats(s, day, 'school', now);
+  assert.deepStrictEqual([sc.study, sc.task, sc.school, sc.done, sc.remaining], [0, 30 * 60e3, 5 * 3600e3, 0, 1]);
+  const st = C.dayStats(s, day, 'study', now);
+  assert.deepStrictEqual([st.study, st.task, st.school], [1.5 * 3600e3, 0, 0]);
+  const wk = C.weekStats(s, C.startOfWeek(day, 1), null, now, 1);
+  assert.strictEqual(wk.elapsed, 2);
+  assert.strictEqual(wk.total.study, 1.5 * 3600e3);
+  assert.strictEqual(wk.avgStudy, 0.75 * 3600e3);
+  const mo = C.monthStats(s, day, null, now, 1);
+  assert.strictEqual(mo.elapsed, 8);
+  assert.strictEqual(mo.active, 1);
+  assert.strictEqual(mo.weeks.length, 12);
 });
