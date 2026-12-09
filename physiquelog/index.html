@@ -103,7 +103,7 @@ main{padding:4px var(--sp4) calc(var(--nav-h) + var(--sab) + 28px)}
 #view.enter{animation:viewIn .22s var(--ease)}
 @keyframes viewIn{from{opacity:0;transform:translateY(6px)}}
 
-.bottomnav{position:fixed;left:0;right:0;bottom:0;z-index:40;display:grid;grid-template-columns:repeat(5,1fr);
+.bottomnav{position:fixed;left:0;right:0;bottom:0;z-index:40;display:grid;grid-template-columns:repeat(4,1fr);
   height:calc(var(--nav-h) + var(--sab));padding:0 max(4px,var(--sal)) var(--sab) max(4px,var(--sar));
   background:color-mix(in srgb,var(--surface) 90%,transparent);backdrop-filter:saturate(1.6) blur(18px);-webkit-backdrop-filter:saturate(1.6) blur(18px);
   border-top:1px solid var(--border)}
@@ -114,7 +114,7 @@ main{padding:4px var(--sp4) calc(var(--nav-h) + var(--sab) + 28px)}
 @media (prefers-color-scheme: light){ .bottomnav a.on svg{color:var(--text)} .bottomnav a.on::before{content:"";position:absolute;top:0;width:24px;height:3px;border-radius:0 0 3px 3px;background:var(--accent)} }
 .bottomnav a:active svg{transform:scale(.88)}
 @media (min-width:820px){
-  .bottomnav{left:50%;right:auto;transform:translateX(-50%);bottom:16px;width:460px;height:62px;border:1px solid var(--border);border-radius:20px;padding:0 6px;box-shadow:var(--shadow-lg)}
+  .bottomnav{left:50%;right:auto;transform:translateX(-50%);bottom:16px;width:400px;height:62px;border:1px solid var(--border);border-radius:20px;padding:0 6px;box-shadow:var(--shadow-lg)}
   main{padding-bottom:110px}
 }
 
@@ -1256,7 +1256,7 @@ function arrow(dlt, digits = 1, unit = '', tone = 0) { // tone: 1 = up is good, 
 }
 
 /* ---------- goals (stored on this device) ---------- */
-const GOAL_FIELDS = [['kcal', 'Daily calories', 'kcal', '1'], ['protein', 'Daily protein', 'g', '1'], ['steps', 'Daily steps', 'steps', '1'], ['sessionsWeek', 'Training sessions / week', 'sessions', '1'], ['cardioWeek', 'Cardio / week', 'min', '1'], ['weightGoal', 'Goal bodyweight', 'kg', '0.1']];
+const GOAL_FIELDS = [['steps', 'Daily steps', 'steps', '1'], ['sessionsWeek', 'Training sessions / week', 'sessions', '1'], ['cardioWeek', 'Cardio / week', 'min', '1'], ['weightGoal', 'Goal bodyweight', 'kg', '0.1']];
 const goals = () => S.meta.get('goals')?.v || {};
 function goalsSheet() {
   const g = goals(), ins = {};
@@ -1374,13 +1374,11 @@ function dis(title, subtitle, build, open) { // progressive disclosure: content 
   let built = false; const b = () => { if (built) return; built = true; body.append(...[build()].flat()); animateIn(body, true); };
   if (open) b(); d.addEventListener('toggle', () => d.open && b()); return d;
 }
-const firstEmptyMeal = date => { for (let n = 1; n <= 5; n++) if (!S.meals.get(`${date}|${n}`)?.items?.length) return n; return 5; };
-const mealsLogged = date => [1, 2, 3, 4, 5].filter(n => S.meals.get(`${date}|${n}`)?.items?.length).length;
 
 /* ---------- routing ---------- */
 const VIEWS = {}; let current = 'home'; let route = { tab: 'home', sub: '' }; let lastRoute = '';
 const ui = { range: '30', dailyDate: today(), nutDate: today(), trDate: today(), exId: null, perfEx: null, week: null, wkA: null, wkB: null, mMetric: 'weight', dbTab: 'daily', galPose: 'all', galMonth: 'all', cmpPose: 'front', cmpA: null, cmpB: null, cmpMode: 'side', cmpSync: true, upDate: today(), notesOpen: new Set(), flashEx: null, exQuery: '' };
-const TABS = [['home', 'Today', 'home'], ['training', 'Training', 'dumbbell'], ['nutrition', 'Nutrition', 'food'], ['progress', 'Progress', 'chart'], ['more', 'Profile', 'user']];
+const TABS = [['home', 'Today', 'home'], ['training', 'Training', 'dumbbell'], ['progress', 'Progress', 'chart'], ['more', 'Profile', 'user']];
 const LEGACY = { dashboard: 'home', progression: 'training/progress', photos: 'progress/photos', weekly: 'progress/weeks', monthly: 'progress/months', database: 'more/data' };
 const SUBTITLES = { 'more/data': 'All records', 'more/backup': 'Backup & restore', 'more/export': 'Export', 'more/demo': 'Demo data', daily: 'Daily check-in' };
 function go(v) { location.hash = v; }
@@ -1429,13 +1427,11 @@ function updateBanners() {
    Quick-log sheets (reachable from Today and the + button everywhere)
    ===================================================================== */
 function quickSheet() {
-  const t = today(), n = firstEmptyMeal(t);
+  const t = today();
   const act = (icon, color, title, subt, fn) => li(icon, title, subt, '', () => { Sheet.close(); setTimeout(fn, 230); }, { color });
   Sheet.open(el('div', {}, el('h2', {}, 'Log'), el('p', { class: 'sub' }, fmtDate(t, { weekday: 'long', day: 'numeric', month: 'long' })),
     el('div', { class: 'list' },
       act('scale', '--c-weight', 'Bodyweight', 'Morning weigh-in', () => weightSheet()),
-      act('food', '--c-food', 'Saved meal', `One tap · goes to Meal ${n}`, () => templateSheet(t)),
-      act('search', '--c-food', 'Food item', `Search your food library · Meal ${n}`, () => foodSheet(t, n)),
       act('dumbbell', '--c-train', 'Workout', 'Start or repeat a session', () => workoutSheet()),
       act('steps', '--c-steps', 'Steps', 'Daily step count', () => stepsSheet()),
       act('pulse', '--c-cardio', 'Cardio', 'Type, minutes, distance', () => cardioSheet()),
@@ -1489,109 +1485,6 @@ function photoSheet() {
   Sheet.open(el('div', {}, el('h2', {}, 'Progress photo'), el('p', { class: 'sub' }, 'Originals are stored at full resolution.'),
     el('div', { class: 'chip-field' }, el('span', { class: 'lbl' }, 'Pose'), chipPick([['front', 'Front'], ['side', 'Side'], ['back', 'Back'], ['other', 'Other']], pose, v => { pose = v; other.style.display = v === 'other' ? '' : 'none'; }), other),
     note, dt.node, fileIn, el('button', { class: 'btn primary block', style: 'margin-top:20px', onclick: () => fileIn.click() }, svg('camera'), 'Choose or take photo')));
-}
-
-/* ---------- meals: templates & foods ---------- */
-async function applyTemplate(date, n, tp) {
-  const prev = (S.meals.get(`${date}|${n}`)?.items || []).map(i => ({ ...i, per100: { ...i.per100 } }));
-  const add = tp.items.map(i => ({ ...i, per100: { ...i.per100 } }));
-  await saveMeal(date, n, [...prev, ...add]); render();
-  done(`${tp.name} → Meal ${n}${prev.length ? ' (added)' : ''}`, async () => { await saveMeal(date, n, prev); render(); });
-}
-function templateSheet(date = today(), slot) {
-  const tps = [...S.templates.values()].sort((a, b) => a.name.localeCompare(b.name));
-  let n = slot || firstEmptyMeal(date);
-  if (!tps.length) {
-    Sheet.open(el('div', {}, el('h2', {}, 'Saved meals'), emptyState('food', 'No saved meals yet', 'Log a meal once, then tap ⋯ → “Save as saved meal”. Next time it is one tap.',
-      el('button', { class: 'btn primary', onclick: () => { Sheet.close(); ui.nutDate = date; go('nutrition'); } }, 'Open Nutrition'))));
-    return;
-  }
-  const list = el('div', { class: 'list' });
-  const draw = () => list.replaceChildren(...tps.map(tp => { const t = totalsOf(tp.items);
-    return li(el('b', { style: 'font-size:13px' }, fmt(t.kcal)), tp.name, `P ${fmt(t.protein)} · C ${fmt(t.carbs)} · F ${fmt(t.fat)} · ${tp.items.length} item${tp.items.length > 1 ? 's' : ''}`, el('span', { class: 'btn sm primary', style: 'pointer-events:none' }, svg('plus'), 'Add'),
-      async () => { Sheet.close(); await applyTemplate(date, n, tp); }, { noChev: true, color: '--c-food' }); }));
-  draw();
-  Sheet.open(el('div', {}, el('h2', {}, 'Add a saved meal'), el('p', { class: 'sub' }, `${relDay(date)} · tap a meal to add it`),
-    el('div', { class: 'chip-field' }, el('span', { class: 'lbl' }, 'Into'), chipPick([1, 2, 3, 4, 5].map(k => [k, el('span', {}, `Meal ${k}`, S.meals.get(`${date}|${k}`)?.items?.length ? el('small', {}, ' ·' + fmt(totalsOf(S.meals.get(`${date}|${k}`).items).kcal)) : '')]), n, v => { n = +v; }, { scroll: true })),
-    list));
-}
-function recentFoods() {
-  const out = new Map();
-  for (const m of [...S.meals.values()].sort((a, b) => a.date < b.date ? 1 : a.date > b.date ? -1 : b.meal - a.meal))
-    for (const it of m.items || []) { const k = it.name.toLowerCase(); if (!out.has(k)) out.set(k, it); if (out.size >= 12) return [...out.values()]; }
-  return [...out.values()];
-}
-function foodSheet(date, n) {
-  let q = '', sel = null, added = 0;
-  const search = el('input', { type: 'search', placeholder: 'Search foods or type a new one', autocomplete: 'off', enterkeyhint: 'search' });
-  const body = el('div');
-  const addItem = async (item) => {
-    const items = (S.meals.get(`${date}|${n}`)?.items || []).map(i => ({ ...i }));
-    items.push(item); await saveMeal(date, n, items); added++; render();
-    done(`${item.name} ${fmt(item.grams)} g → Meal ${n}`); sel = null; q = ''; search.value = ''; draw(); search.focus();
-  };
-  const pickRow = (f, grams, sub) => el('div', { class: 'li tap', onclick: e => { if (e.target.closest('.qadd')) return; sel = { f, grams }; draw(); } },
-    el('span', { class: 't' }, el('b', {}, f.name), el('span', {}, sub)),
-    el('button', { class: 'btn icon tonal qadd', 'aria-label': `Add ${f.name} ${grams} g`, onclick: () => addItem({ name: f.name, foodId: f.id ?? f.foodId, grams, per100: f.per100 ? { ...f.per100 } : snap(f) }) }, svg('plus')));
-  function draw() {
-    body.replaceChildren();
-    if (sel) { // amount step
-      const g = el('input', { type: 'number', step: '1', class: 'hero-in', value: sel.grams ?? 100 });
-      const per = sel.f.per100 || snap(sel.f), live = el('div', { class: 'small muted', style: 'text-align:center;margin-top:8px' });
-      const upd = () => { const gr = num(g.value); live.textContent = isNum(gr) ? `${fmt(per.kcal * gr / 100)} kcal · P ${fmt(per.protein * gr / 100, 1)} · C ${fmt(per.carbs * gr / 100, 1)} · F ${fmt(per.fat * gr / 100, 1)}` : ''; };
-      g.addEventListener('input', upd); upd();
-      const ok = () => { const gr = num(g.value); if (!isNum(gr)) { g.focus(); return; } addItem({ name: sel.f.name, foodId: sel.f.id ?? sel.f.foodId, grams: gr, per100: { ...per } }); };
-      g.addEventListener('keydown', e => e.key === 'Enter' && ok());
-      body.append(el('div', { class: 'card flat', style: 'margin-top:12px' }, el('div', { class: 'row between', style: 'margin-bottom:10px' }, el('b', {}, sel.f.name), el('button', { class: 'btn sm ghost', onclick: () => { sel = null; draw(); } }, 'Change')),
-        el('div', { class: 'unitin' }, g, el('span', { style: 'font-size:17px' }, 'g')), live,
-        el('div', { class: 'chips', style: 'margin-top:10px;justify-content:center' }, [50, 100, 150, 200, 250].map(x => el('button', { class: 'chip', onclick: () => { g.value = x; upd(); } }, x + ' g'))),
-        el('button', { class: 'btn primary block', style: 'margin-top:14px', onclick: ok }, `Add to Meal ${n}`)));
-      g.focus(); g.select(); return;
-    }
-    const lib = [...S.foods.values()].sort((a, b) => a.name.localeCompare(b.name));
-    if (!q) {
-      const rec = recentFoods();
-      if (rec.length) body.append(el('div', { class: 'lbl', style: 'margin:14px 0 6px' }, 'Recent · tap + to add the same amount'), el('div', { class: 'food-pick' }, rec.map(it => pickRow({ ...it, id: it.foodId }, it.grams, `${fmt(it.grams)} g · ${fmt(itemMacros(it).kcal)} kcal`))));
-      if (lib.length) body.append(el('div', { class: 'lbl', style: 'margin:14px 0 6px' }, `Library (${lib.length})`), el('div', { class: 'food-pick' }, lib.map(f => pickRow(f, 100, `${fmt(f.kcal)} kcal · P ${fmt(f.protein, 1)} per 100 g`))));
-      if (!rec.length && !lib.length) body.append(emptyState('search', 'Your food library is empty', 'Type a food name above to add it (values per 100 g, from the label).'));
-      return;
-    }
-    const hits = lib.filter(f => f.name.toLowerCase().includes(q.toLowerCase())), exact = foodByName(q);
-    body.append(el('div', { class: 'food-pick', style: 'margin-top:12px' }, hits.slice(0, 40).map(f => pickRow(f, 100, `${fmt(f.kcal)} kcal · P ${fmt(f.protein, 1)} per 100 g`)),
-      !exact ? el('button', { class: 'li', onclick: () => newFood(q) }, el('span', { class: 'ic', style: 'color:var(--c-food)' }, svg('plus')), el('span', { class: 't' }, el('b', {}, `Create “${q}”`), el('span', {}, 'Add to your food library'))) : ''));
-  }
-  function newFood(name) {
-    const ins = {}; for (const k of MACROS) ins[k] = el('input', { type: 'number', step: '0.1' });
-    const g = el('input', { type: 'number', step: '1', value: '100' });
-    body.replaceChildren(el('div', { class: 'card flat', style: 'margin-top:12px' }, el('b', {}, `New food: ${name}`), el('p', { class: 'small muted', style: 'margin:4px 0 12px' }, 'Values per 100 g from the label. Saved for next time.'),
-      el('div', { class: 'fields' }, MACROS.map(k => el('label', { class: 'f' }, k === 'kcal' ? 'kcal / 100 g' : `${MACRO_LABEL[k]} / 100 g`, ins[k])), el('label', { class: 'f' }, 'Amount eaten (g)', g)),
-      el('div', { class: 'btns' }, el('button', { class: 'btn', onclick: () => draw() }, 'Cancel'), el('button', { class: 'btn primary grow', onclick: async () => {
-        if (!isNum(num(ins.kcal.value))) { ins.kcal.focus(); return; } if (!isNum(num(g.value))) { g.focus(); return; }
-        const f = await save('foods', { name, ...Object.fromEntries(MACROS.map(k => [k, num(ins[k].value)])) }); refreshLists();
-        await addItem({ name, foodId: f.id, grams: num(g.value), per100: snap(f) }); } }, 'Save food & add'))));
-    ins.kcal.focus();
-  }
-  search.addEventListener('input', () => { q = search.value.trim(); sel = null; draw(); });
-  search.addEventListener('keydown', e => { if (e.key === 'Enter') { const f = foodByName(q) || [...S.foods.values()].find(f => f.name.toLowerCase().includes(q.toLowerCase())); if (f) { sel = { f, grams: 100 }; draw(); } else if (q) newFood(q); } });
-  const slotPick = chipPick([1, 2, 3, 4, 5].map(k => [k, `Meal ${k}`]), n, v => { n = +v; }, { scroll: true });
-  draw();
-  Sheet.open(el('div', {}, el('h2', {}, 'Add food'), el('p', { class: 'sub' }, relDay(date)), el('div', { class: 'chip-field' }, slotPick), search, body), { focus: search, onClose: () => { if (added) render(); } });
-}
-function mealMenu(date, n) {
-  const items = (S.meals.get(`${date}|${n}`)?.items || []).map(i => ({ ...i, per100: { ...i.per100 } }));
-  const nameIn = el('input', { type: 'text', placeholder: 'Name, e.g. “Oats breakfast”' });
-  const act = (icon, t, s, fn, color) => li(icon, t, s, '', fn, { color, noChev: true });
-  Sheet.open(el('div', {}, el('h2', {}, `Meal ${n}`), el('p', { class: 'sub' }, relDay(date)),
-    el('div', { class: 'list' },
-      act('food', 'Add a saved meal', 'Adds its foods to this meal', () => { Sheet.close(); setTimeout(() => templateSheet(date, n), 230); }, '--c-food'),
-      act('search', 'Add a food item', 'Search your library', () => { Sheet.close(); setTimeout(() => foodSheet(date, n), 230); }, '--c-food'),
-      items.length ? act('trash', 'Clear meal', `Remove all ${items.length} item(s)`, async () => { Sheet.close(); await saveMeal(date, n, []); render(); done(`Meal ${n} cleared`, async () => { await saveMeal(date, n, items); render(); }); }, '--bad') : ''),
-    items.length ? el('div', { class: 'card flat' }, el('b', {}, 'Save as saved meal'), el('p', { class: 'small muted', style: 'margin:2px 0 10px' }, 'Reuse this exact meal with one tap.'), nameIn,
-      el('button', { class: 'btn primary block', style: 'margin-top:10px', onclick: async () => {
-        const name = nameIn.value.trim(); if (!name) { nameIn.focus(); return; }
-        const ex = [...S.templates.values()].find(x => x.name.toLowerCase() === name.toLowerCase());
-        if (ex && !confirm(`“${ex.name}” exists. Overwrite it?`)) return;
-        await save('templates', { ...(ex || {}), name, items, sample: false }); Sheet.close(); done(`Saved “${name}”`); render(); } }, 'Save')) : ''));
 }
 
 /* ---------- training helpers ---------- */
@@ -1661,34 +1554,34 @@ VIEWS.home = v => {
   if (!d.rows.length && !S.photos.size) {
     v.append(el('div', { class: 'hello' }, el('div', { class: 'lbl' }, fmtDate(t, { weekday: 'long', day: 'numeric', month: 'long' })), el('h1', {}, 'Welcome to Physique Log'),
       el('p', {}, 'Your data stays on this device, with optional sync through your own Google Drive.')),
-      el('div', { class: 'card' }, emptyState('scale', 'Start with today’s weigh-in', 'Everything else (meals, training, photos) is one tap away from here.',
+      el('div', { class: 'card' }, emptyState('scale', 'Start with today’s weigh-in', 'Training, steps, cardio and photos are one tap away from here.',
         el('button', { class: 'btn primary', onclick: () => weightSheet() }, 'Log bodyweight'), el('button', { class: 'btn', onclick: loadDemo }, 'Explore with demo data'))),
       Cloud.valid() ? '' : el('div', { class: 'card tap', onclick: () => go('more') }, el('div', { class: 'row' }, svg('cloud'), el('div', { class: 'grow' }, el('b', {}, 'Moving from your old Physique Log?'), el('div', { class: 'small muted' }, 'Profile → Backup & restore, or connect Google Drive.')), svg('chevR', 'i chev'))));
     return;
   }
   const hr = new Date().getHours(), greet = hr < 5 ? 'Good night' : hr < 12 ? 'Good morning' : hr < 18 ? 'Good afternoon' : 'Good evening';
-  const nSets = (d.setsByDate.get(t) || []).length, ml = mealsLogged(t), w = num(day.weight), steps = num(day.steps), cmin = num(day.cardioMin), sleep = num(day.sleep);
-  const bits = [isNum(w) ? `${fmt(w, 1)} kg` : 'No weigh-in yet', `${ml}/5 meals`, r.trained === true ? `${r.trainType || 'Training'} day` : r.trained === false ? 'Rest day' : ''].filter(Boolean);
+  const nSets = (d.setsByDate.get(t) || []).length, w = num(day.weight), steps = num(day.steps), cmin = num(day.cardioMin), sleep = num(day.sleep);
+  const bits = [isNum(w) ? `${fmt(w, 1)} kg` : 'No weigh-in yet', isNum(steps) ? `${fmt(steps)} steps` : '', r.trained === true ? `${r.trainType || 'Training'} day` : r.trained === false ? 'Rest day' : ''].filter(Boolean);
   v.append(el('div', { class: 'hello' }, el('div', { class: 'lbl' }, `${fmtDate(t, { weekday: 'long', day: 'numeric', month: 'long' })} · Week ${isoWeek(t).week}`), el('h1', {}, greet), el('p', {}, bits.join(' · '))));
 
   // quick log: the six things logged every day
   const qa = (k, label, icon, color, sub, isDone, fn) => el('button', { class: 'qa' + (isDone ? ' done' : ''), style: `--qc:var(${color})`, onclick: fn, 'aria-label': `${label}: ${sub}` }, el('span', { class: 'qi' }, svg(icon)), el('b', {}, label), el('span', {}, sub));
   v.append(el('div', { class: 'quick' },
     qa('weight', 'Weight', 'scale', '--c-weight', isNum(w) ? `${fmt(w, 1)} kg` : 'Log', isNum(w), () => weightSheet()),
-    qa('meal', 'Meal', 'food', '--c-food', `${ml}/5 today`, ml >= 5, () => S.templates.size ? templateSheet(t) : foodSheet(t, firstEmptyMeal(t))),
     qa('workout', 'Workout', 'dumbbell', '--c-train', nSets ? `${nSets} sets` : 'Start', nSets > 0, () => nSets ? (ui.trDate = t, go('training')) : workoutSheet()),
     qa('steps', 'Steps', 'steps', '--c-steps', isNum(steps) ? fmt(steps) : 'Log', isNum(steps) && (!G.steps || steps >= G.steps), () => stepsSheet()),
     qa('cardio', 'Cardio', 'pulse', '--c-cardio', isNum(cmin) ? `${fmt(cmin)} min` : 'Log', isNum(cmin) && cmin > 0, () => cardioSheet()),
-    qa('check', 'Check-in', 'moon', '--c-sleep', isNum(sleep) ? `${fmt(sleep, 1)} h sleep` : 'Sleep · energy', isNum(sleep), () => go('daily'))));
+    qa('check', 'Check-in', 'moon', '--c-sleep', isNum(sleep) ? `${fmt(sleep, 1)} h sleep` : 'Sleep · energy', isNum(sleep), () => go('daily')),
+    qa('photo', 'Photo', 'camera', '--c-weight', S.photos.size ? `last ${short([...S.photos.values()].reduce((a, p) => p.date > a ? p.date : a, ''))}` : 'Add', [...S.photos.values()].some(p => p.date === t), () => photoSheet())));
 
-  // today: three rings
+  // activity rings: steps today, sessions and cardio this week
   const ringBtn = (val, max, color, big, unitTxt, label, subTxt, fn) => el('button', { onclick: fn }, ring(val, max || (isNum(val) && val > 0 ? val : 1), `var(${color})`, 78, 8, el('b', {}, big), el('span', {}, unitTxt)), el('span', { class: 'rl' }, label, el('small', {}, subTxt)));
-  const kc = r.kcal, pr = r.protein;
-  v.append(el('div', { class: 'card' }, el('div', { class: 'card-h' }, el('span', { class: 'lbl' }, 'Today'), el('button', { class: 'btn sm ghost', style: 'margin:-8px -8px -8px 0', onclick: goalsSheet }, svg('target'), Object.keys(G).length ? 'Targets' : 'Set targets')),
+  const wk0 = d.wMap.get(isoWeek(t).key), ses = wk0?.sessions || 0, cwk = wk0?.cardioMin || 0;
+  v.append(el('div', { class: 'card' }, el('div', { class: 'card-h' }, el('span', { class: 'lbl' }, 'Activity'), el('button', { class: 'btn sm ghost', style: 'margin:-8px -8px -8px 0', onclick: goalsSheet }, svg('target'), Object.keys(G).length ? 'Targets' : 'Set targets')),
     el('div', { class: 'rings' },
-      ringBtn(kc, G.kcal, '--c-food', isNum(kc) ? fmt(kc) : '—', 'kcal', 'Calories', G.kcal ? `of ${fmt(G.kcal)}` : r.nutriSource || 'no target', () => { ui.nutDate = t; go('nutrition'); }),
-      ringBtn(pr, G.protein, '--c-weight', isNum(pr) ? fmt(pr) : '—', 'g', 'Protein', G.protein ? `of ${fmt(G.protein)} g` : 'no target', () => { ui.nutDate = t; go('nutrition'); }),
-      ringBtn(steps, G.steps, '--c-steps', isNum(steps) ? (steps >= 10000 ? fmt(steps / 1000, 1) + 'k' : fmt(steps)) : '—', 'steps', 'Steps', G.steps ? `of ${fmt(G.steps)}` : 'no target', () => stepsSheet()))));
+      ringBtn(steps, G.steps, '--c-steps', isNum(steps) ? (steps >= 10000 ? fmt(steps / 1000, 1) + 'k' : fmt(steps)) : '—', 'steps', 'Steps today', G.steps ? `of ${fmt(G.steps)}` : 'no target', () => stepsSheet()),
+      ringBtn(ses, G.sessionsWeek, '--c-train', String(ses), ses === 1 ? 'session' : 'sessions', 'Training', G.sessionsWeek ? `of ${G.sessionsWeek} this week` : 'this week', () => { ui.trDate = t; go('training'); }),
+      ringBtn(cwk, G.cardioWeek, '--c-cardio', fmt(cwk), 'min', 'Cardio', G.cardioWeek ? `of ${fmt(G.cardioWeek)} this week` : 'this week', () => cardioSheet()))));
 
   // bodyweight
   const lw = latestWeight(), cw = isoWeek(t), thisW = d.wMap.get(cw.key), prevW = d.wMap.get(isoWeek(addDays(cw.start, -7)).key);
@@ -1711,7 +1604,7 @@ VIEWS.home = v => {
         el('div', {}, el('div', { class: 'lbl' }, 'Sessions'), el('div', { class: 'mid' }, String(thisW?.sessions || 0), G.sessionsWeek ? el('small', {}, `/ ${G.sessionsWeek}`) : ''), G.sessionsWeek ? bar((thisW?.sessions || 0) / G.sessionsWeek, 'var(--c-train)', 1) : el('div', { class: 'xs' }, wDelta('sessions', 0, '', 1))),
         el('div', {}, el('div', { class: 'lbl' }, 'Cardio'), el('div', { class: 'mid' }, fmt(thisW?.cardioMin || 0), el('small', {}, G.cardioWeek ? `/ ${fmt(G.cardioWeek)} min` : 'min')), G.cardioWeek ? bar((thisW?.cardioMin || 0) / G.cardioWeek, 'var(--c-cardio)', 1) : el('div', { class: 'xs' }, wDelta('cardioMin', 0, 'min', 1))),
         el('div', {}, el('div', { class: 'lbl' }, 'Avg steps'), el('div', { class: 'mid' }, fmt(thisW?.steps)), el('div', { class: 'xs' }, wDelta('steps', 0, '', 1))),
-        el('div', {}, el('div', { class: 'lbl' }, 'Avg calories'), el('div', { class: 'mid' }, fmt(thisW?.kcal)), el('div', { class: 'xs' }, wDelta('kcal', 0, 'kcal'))))));
+        el('div', {}, el('div', { class: 'lbl' }, 'Avg sleep'), el('div', { class: 'mid' }, fmt(thisW?.sleep, 1), el('small', {}, 'h')), el('div', { class: 'xs' }, wDelta('sleep', 1, 'h', 1))))));
 
   // recent training
   const lastTr = [...d.setsByDate.keys()].filter(x => x <= t).sort().pop();
@@ -1739,10 +1632,10 @@ VIEWS.home = v => {
   }
 
   // progressive disclosure: deeper numbers on request
-  v.append(dis('More insights', 'Last 30 days: macros, sleep, cardio', () => {
+  v.append(dis('More insights', 'Last 30 days: steps, sleep, cardio', () => {
     const R = summarize('r', last30);
     return el('div', { class: 'tiles', style: 'margin:4px 0 0' },
-      tile('Avg protein', fmt(R.protein), 'g', `${R.kcalN} days logged`), tile('Avg carbs', fmt(R.carbs), 'g'), tile('Avg fat', fmt(R.fat), 'g'), tile('Avg fiber', fmt(R.fiber), 'g'),
+      tile('Avg steps', fmt(R.steps), '', `${R.stepsN} days logged`), tile('Avg weight', fmt(R.weight, 1), 'kg', `${R.weightN} weigh-ins`),
       tile('Avg sleep', fmt(R.sleep, 1), 'h', `${R.sleepN} nights`), tile('Cardio', fmt(R.cardioSessions), 'sessions', `${fmt(R.cardioMin)} min total`),
       tile('Training', fmt(R.sessions), 'sessions'), tile('Monthly trend', isNum(sl) ? signed(sl * 30, 2) : '—', 'kg', 'linear fit, 30 days'));
   }));
@@ -1754,7 +1647,6 @@ VIEWS.home = v => {
 const TRAIN_TYPES = ['Upper', 'Lower', 'Push', 'Pull', 'Legs', 'Full Body', 'Other'];
 const DAY_SECTIONS = [
   ['Bodyweight', [['weight', 'Morning bodyweight', 'n', 0.05, 'kg'], ['wNote', 'Notes', 't']]],
-  ['Nutrition', [['kcal', 'Calories', 'n', 1, 'kcal'], ['protein', 'Protein', 'n', 1, 'g'], ['carbs', 'Carbs', 'n', 1, 'g'], ['fat', 'Fat', 'n', 1, 'g'], ['fiber', 'Fiber', 'n', 1, 'g'], ['nNote', 'Notes', 't']]],
   ['Activity', [['steps', 'Steps', 'n', 1, ''], ['cardioMin', 'Cardio', 'n', 1, 'min'], ['cardioType', 'Cardio type', 't', 'cardiolist'], ['distance', 'Distance (optional)', 'n', 0.01, 'km']]],
   ['Recovery', [['sleep', 'Sleep', 'n', 0.25, 'h'], ['sleepQ', 'Sleep quality', 'q'], ['energy', 'Energy level', 'q'], ['rNote', 'Recovery notes', 't']]],
   ['Training', [['trained', 'Trained today?', 'yn'], ['trainType', 'Training type', 'tt'], ['trainMin', 'Duration', 'n', 1, 'min'], ['tNote', 'Performance notes', 't']]]
@@ -1799,7 +1691,7 @@ VIEWS.daily = v => {
   }
   v.append(form);
   v.append(sec('Last 14 days'), el('div', { class: 'list' }, [...Array(14)].map((_, i) => { const dt = addDays(today(), -i), r = D().byDate.get(dt) || {};
-    const parts = [isNum(r.weight) ? fmt(r.weight, 1) + ' kg' : null, isNum(r.kcal) ? fmt(r.kcal) + ' kcal' : null, isNum(r.steps) ? fmt(r.steps) + ' steps' : null, isNum(r.sleep) ? fmt(r.sleep, 1) + ' h' : null].filter(Boolean);
+    const parts = [isNum(r.weight) ? fmt(r.weight, 1) + ' kg' : null, isNum(r.steps) ? fmt(r.steps) + ' steps' : null, isNum(r.sleep) ? fmt(r.sleep, 1) + ' h' : null].filter(Boolean);
     return li(null, relDay(dt) === fmtDate(dt, { weekday: 'long' }) ? fmtDate(dt, { weekday: 'short', day: 'numeric', month: 'short' }) : relDay(dt), parts.join(' · ') || 'Nothing recorded', r.trained === true ? el('span', { class: 'pill acc' }, r.trainType || 'Trained') : r.trained === false ? el('span', { class: 'pill' }, 'Rest') : '', () => { ui.dailyDate = dt; render(); scrollTo(0, 0); }); })));
 };
 
@@ -1926,9 +1818,7 @@ function exEditSheet(e) {
     el('button', { class: 'btn ghost danger block', style: 'margin-top:8px', onclick: async () => { if (n) { alert('This exercise has logged sets and cannot be deleted. Rename it instead.'); return; } await remove('exercises', e.id); Sheet.close(); render(); done('Exercise deleted'); } }, 'Delete exercise')));
 }
 
-/* =====================================================================
-   3 · NUTRITION
-   ===================================================================== */
+/* ---------- food helpers (kept for data import/export; no nutrition screen) ---------- */
 const foodByName = n => [...S.foods.values()].find(f => f.name.toLowerCase() === n.trim().toLowerCase());
 function refreshLists() {
   $('#foodlist').replaceChildren(...[...S.foods.values()].sort((a, b) => a.name.localeCompare(b.name)).map(f => el('option', { value: f.name })));
@@ -1941,97 +1831,6 @@ async function saveMeal(date, n, items) {
   if (!items.length) { if (old) await remove('meals', key); return; }
   await save('meals', { key, date, meal: n, items, updated: Date.now() });
 }
-function totalsStrip(t) { return el('div', { class: 'tiles t3', style: 'margin:0' }, MACROS.slice(0, 3).map(m => tile(m === 'kcal' ? 'Calories' : MACRO_LABEL[m], fmt(t?.[m], 0), m === 'kcal' ? '' : 'g')), MACROS.slice(3).map(m => tile(MACRO_LABEL[m], fmt(t?.[m], 0), 'g'))); }
-VIEWS.nutrition = (v, sub) => {
-  refreshLists();
-  const tab = ['library', 'history'].includes(sub) ? sub : 'today';
-  v.append(segNav([['today', 'Day', 'nutrition'], ['library', 'Foods & meals', 'nutrition/library'], ['history', 'History', 'nutrition/history']], tab));
-  if (tab === 'library') return nutritionLibrary(v);
-  if (tab === 'history') return nutritionHistory(v);
-  const date = ui.nutDate, G = goals(), t = D().mealTotals.get(date), manual = S.days.get(date), row = D().byDate.get(date) || {};
-  v.append(dateBar(date, x => { ui.nutDate = x; render(); }));
-  const kc = row.kcal, share = k => isNum(kc) && kc > 0 && isNum(row[k]) ? row[k] * (k === 'fat' ? 9 : 4) / kc : 0;
-  const macro = (k, label, color, goal) => el('div', { class: 'macro' }, el('span', { class: 'muted' }, label), bar(goal ? (row[k] || 0) / goal : share(k), `var(${color})`), el('span', {}, el('b', {}, fmt(row[k])), goal ? el('span', { class: 'faint' }, ` / ${fmt(goal)} g`) : el('span', { class: 'faint' }, ` g${share(k) ? ' · ' + Math.round(share(k) * 100) + '%' : ''}`)));
-  v.append(el('div', { class: 'card' },
-    el('div', { class: 'row', style: 'gap:16px;align-items:center' },
-      ring(kc, G.kcal || (isNum(kc) && kc > 0 ? kc : 1), 'var(--c-food)', 104, 10, el('b', { style: 'font-size:20px' }, fmt(kc)), el('span', {}, G.kcal ? `of ${fmt(G.kcal)}` : 'kcal')),
-      el('div', { class: 'grow' }, macro('protein', 'Protein', '--c-weight', G.protein), macro('carbs', 'Carbs', '--c-steps'), macro('fat', 'Fat', '--c-food'), el('div', { class: 'xs faint', style: 'margin-top:8px' }, `Fiber ${fmt(row.fiber)} g · ${mealsLogged(date)}/5 meals${G.kcal || G.protein ? '' : ' · '}`, G.kcal || G.protein ? '' : el('a', { href: '#', onclick: e => { e.preventDefault(); goalsSheet(); } }, 'set targets')))),
-    !t && manual && isNum(num(manual.kcal)) ? el('div', { class: 'note' }, `No meals logged; using manual totals from the daily check-in (${fmt(num(manual.kcal))} kcal).`) : '',
-    t && manual && isNum(num(manual.kcal)) ? el('div', { class: 'note' }, 'Meal log is used for this date; manual totals in the daily check-in are ignored while meals exist.') : ''));
-  // saved meals: one tap into the next empty meal
-  const tps = [...S.templates.values()].sort((a, b) => a.name.localeCompare(b.name)), next = firstEmptyMeal(date);
-  v.append(sec('Saved meals', tps.length ? 'Manage' : '', () => go('nutrition/library')));
-  v.append(tps.length ? el('div', { class: 'chips scroll', style: 'margin-bottom:4px;padding-bottom:6px' }, tps.map(tp => { const tt = totalsOf(tp.items);
-    return el('button', { class: 'tplchip', onclick: () => applyTemplate(date, next, tp) }, el('b', {}, tp.name), el('span', {}, `${fmt(tt.kcal)} kcal · P ${fmt(tt.protein)} → Meal ${next}`)); }))
-    : el('div', { class: 'card flat small muted' }, 'Tap ⋯ on a logged meal → “Save as saved meal”. It then appears here for one-tap logging.'));
-  v.append(sec('Meals', 'Copy previous day', copyPrev));
-  async function copyPrev() {
-    const prev = [...D().mealsByDate.keys()].filter(x => x < date).sort().pop();
-    if (!prev) { toast('No earlier meal log found'); return; }
-    if (D().mealTotals.has(date) && !confirm(`Replace this day's meals with those from ${fmtDate(prev)}?`)) return;
-    const before = [1, 2, 3, 4, 5].map(n => (S.meals.get(`${date}|${n}`)?.items || []).map(i => ({ ...i, per100: { ...i.per100 } })));
-    for (let n = 1; n <= 5; n++) { const m = S.meals.get(`${prev}|${n}`); await saveMeal(date, n, m ? m.items.map(i => ({ ...i, per100: { ...i.per100 } })) : []); }
-    render(); done('Copied meals from ' + relDay(prev), async () => { for (let n = 1; n <= 5; n++) await saveMeal(date, n, before[n - 1]); render(); });
-  }
-  for (let n = 1; n <= 5; n++) v.append(mealCard(date, n));
-};
-function mealCard(date, n) {
-  const m = S.meals.get(`${date}|${n}`), items = m ? m.items.map(i => ({ ...i })) : [], t = totalsOf(items);
-  const persist = async () => { await saveMeal(date, n, items); render(); };
-  return el('div', { class: 'meal' + (items.length ? '' : ' empty-meal') },
-    el('header', {}, el('span', { class: 'mnum' }, String(n)), el('div', { class: 't' }, el('b', {}, `Meal ${n}`), el('span', {}, items.length ? `${fmt(t.kcal)} kcal · P ${fmt(t.protein)} · C ${fmt(t.carbs)} · F ${fmt(t.fat)}` : 'Empty')),
-      el('button', { class: 'iconbtn', 'aria-label': `Meal ${n} options`, onclick: () => mealMenu(date, n) }, svg('dots'))),
-    items.map((it, idx) => { const mm = itemMacros(it);
-      return el('div', { class: 'fi' }, el('div', { class: 'n' }, it.name, el('span', {}, `P ${fmt(mm.protein, 1)} · C ${fmt(mm.carbs, 1)} · F ${fmt(mm.fat, 1)}`)),
-        el('div', { class: 'unitin' }, el('input', { type: 'number', step: '1', value: it.grams ?? '', 'aria-label': `${it.name} grams`, onchange: async e => { it.grams = num(e.target.value); await persist(); } }), el('span', { style: 'right:8px' }, '')),
-        el('span', { class: 'k' }, fmt(mm.kcal)),
-        el('button', { class: 'del', 'aria-label': `Remove ${it.name}`, onclick: async () => { const removed = items.splice(idx, 1)[0]; await persist(); done(`${removed.name} removed`, async () => { items.splice(idx, 0, removed); await persist(); }); } }, svg('x'))); }),
-    el('div', { class: 'foot' }, el('button', { class: 'btn sm tonal grow', onclick: () => foodSheet(date, n) }, svg('plus'), 'Food'),
-      S.templates.size ? el('button', { class: 'btn sm tonal grow', onclick: () => templateSheet(date, n) }, svg('food'), 'Saved meal') : ''));
-}
-function nutritionLibrary(v) {
-  const tps = [...S.templates.values()].sort((a, b) => a.name.localeCompare(b.name));
-  v.append(sec('Saved meals'), tps.length ? el('div', { class: 'list' }, tps.map(tp => { const t = totalsOf(tp.items);
-    return li(null, el('span', {}, tp.name, tp.sample ? el('span', { class: 'pill demo', style: 'margin-left:6px' }, 'demo') : ''), tp.items.map(i => `${i.name} ${i.grams} g`).join(' · '), el('span', {}, el('b', {}, fmt(t.kcal)), `P ${fmt(t.protein)}`), () => tplEditSheet(tp)); }))
-    : el('div', { class: 'card flat small muted' }, 'No saved meals yet. On the Day tab, tap ⋯ on a meal → “Save as saved meal”.'));
-  const q = el('input', { type: 'search', placeholder: 'Search foods' }), list = el('div', { class: 'list' });
-  const draw = () => { const s = q.value.trim().toLowerCase(); const foods = [...S.foods.values()].filter(f => !s || f.name.toLowerCase().includes(s)).sort((a, b) => a.name.localeCompare(b.name));
-    list.replaceChildren(...(foods.length ? foods.map(f => li(null, f.name, `P ${fmt(f.protein, 1)} · C ${fmt(f.carbs, 1)} · F ${fmt(f.fat, 1)} · Fib ${fmt(f.fiber, 1)}`, el('span', {}, el('b', {}, fmt(f.kcal)), 'kcal/100 g'), () => foodEditSheet(f))) : [emptyState('search', s ? 'No match' : 'No foods yet', 'Foods are added when you log them, or here.')])); };
-  q.addEventListener('input', draw); draw();
-  v.append(el('div', { class: 'sec' }, el('h2', {}, `Food library (${S.foods.size})`), el('button', { class: 'btn sm tonal', onclick: () => foodEditSheet(null) }, svg('plus'), 'Food')), q, el('div', { style: 'height:10px' }), list,
-    el('p', { class: 'xs faint', style: 'margin:0 2px' }, 'Values per 100 g. Editing a food changes future entries only; logged meals keep the values they were logged with.'));
-}
-function foodEditSheet(f) {
-  const name = el('input', { type: 'text', value: f?.name || '', placeholder: 'Food name' }), ins = {};
-  for (const k of MACROS) ins[k] = el('input', { type: 'number', step: '0.1', value: f?.[k] ?? '' });
-  Sheet.open(el('div', {}, el('h2', {}, f ? 'Edit food' : 'New food'), el('p', { class: 'sub' }, 'Values per 100 g'), el('label', { class: 'f' }, 'Name', name),
-    el('div', { class: 'fields', style: 'margin-top:12px' }, MACROS.map(k => el('label', { class: 'f' }, k === 'kcal' ? 'kcal' : `${MACRO_LABEL[k]} (g)`, ins[k]))),
-    el('button', { class: 'btn primary block', style: 'margin-top:20px', onclick: async () => {
-      const nm = name.value.trim(); if (!nm) { name.focus(); return; }
-      if (!f && foodByName(nm)) { alert('Food already exists'); return; }
-      const rec = f || {}; rec.name = nm; for (const k of MACROS) rec[k] = num(ins[k].value);
-      await save('foods', rec); refreshLists(); Sheet.close(); done(f ? 'Food updated' : 'Food added'); render(); } }, 'Save'),
-    f ? el('button', { class: 'btn ghost danger block', style: 'margin-top:8px', onclick: async () => { if (confirm(`Delete “${f.name}” from the library? Logged meals are not affected.`)) { await remove('foods', f.id); refreshLists(); Sheet.close(); render(); done('Food deleted'); } } }, 'Delete food') : ''), { focus: f ? null : name });
-}
-function tplEditSheet(tp) {
-  const name = el('input', { type: 'text', value: tp.name }), t = totalsOf(tp.items);
-  Sheet.open(el('div', {}, el('h2', {}, tp.name), el('p', { class: 'sub' }, `${fmt(t.kcal)} kcal · P ${fmt(t.protein)} g · C ${fmt(t.carbs)} g · F ${fmt(t.fat)} g · Fib ${fmt(t.fiber)} g`),
-    el('div', { class: 'list' }, tp.items.map(i => li(null, i.name, `${fmt(i.grams)} g`, fmt(itemMacros(i).kcal) + ' kcal'))),
-    el('button', { class: 'btn primary block', onclick: () => { Sheet.close(); setTimeout(() => templateSheet(ui.nutDate), 230); } }, svg('plus'), 'Add to a meal'),
-    el('label', { class: 'f', style: 'margin-top:16px' }, 'Rename', name),
-    el('div', { class: 'btns' }, el('button', { class: 'btn grow', onclick: async () => { const n = name.value.trim(); if (n) { tp.name = n; await save('templates', tp); Sheet.close(); render(); done('Renamed'); } } }, 'Save name'),
-      el('button', { class: 'btn danger', onclick: async () => { if (confirm(`Delete saved meal “${tp.name}”?`)) { await remove('templates', tp.id); Sheet.close(); render(); done('Saved meal deleted'); } } }, 'Delete'))));
-}
-function nutritionHistory(v) {
-  const wk = isoWeek(ui.nutDate), w = D().wMap.get(wk.key);
-  v.append(el('div', { class: 'card' }, el('div', { class: 'card-h' }, el('span', { class: 'lbl' }, `Week ${wk.week} average`), el('span', { class: 'xs faint' }, `${fmtShort(wk.start)} – ${fmtShort(wk.end)}`)),
-    w && w.kcalN ? totalsStrip(w) : el('p', { class: 'muted small', style: 'margin:0' }, 'No nutrition recorded this week.'), w?.kcalN ? el('p', { class: 'xs faint', style: 'margin:10px 0 0' }, `Averaged over ${w.kcalN} day(s) with nutrition recorded.`) : ''));
-  const hist = D().rows.filter(r => isNum(r.kcal)).slice().reverse();
-  v.append(sec('All days'), hist.length ? el('div', { class: 'list' }, hist.slice(0, ui.nutLim || 60).map(r => li(null, fmtDate(r.date), `P ${fmt(r.protein)} · C ${fmt(r.carbs)} · F ${fmt(r.fat)} · Fib ${fmt(r.fiber)} · ${r.nutriSource}`, el('span', {}, el('b', {}, fmt(r.kcal)), 'kcal'), () => { ui.nutDate = r.date; go('nutrition'); })))
-    : el('div', { class: 'card' }, emptyState('food', 'No nutrition history', 'Logged meals and manual totals appear here.')),
-    hist.length > (ui.nutLim || 60) ? el('button', { class: 'btn tonal block', onclick: () => { ui.nutLim = (ui.nutLim || 60) + 120; render(); } }, `Show more (${hist.length - (ui.nutLim || 60)})`) : '');
-}
-
 /* =====================================================================
    4 · PROGRESS
    ===================================================================== */
@@ -2049,14 +1848,10 @@ VIEWS.progress = (v, sub) => {
   const nd = n => `${n} day${n === 1 ? '' : 's'} with data`;
   v.append(el('div', { class: 'tiles' },
     tile('Avg weight', fmt(R.weight, 1), 'kg', isNum(sl) ? `${signed(sl * 7, 2)} kg/week trend` : nd(R.weightN)),
-    tile('Avg calories', fmt(R.kcal), 'kcal', nd(R.kcalN), () => go('nutrition/history')),
+    tile('Avg sleep', fmt(R.sleep, 1), 'h', nd(R.sleepN)),
     tile('Avg steps', fmt(R.steps), '', nd(R.stepsN)),
     tile('Training', fmt(R.sessions), 'sessions', `${fmt(R.cardioSessions)} cardio · ${fmt(R.cardioMin)} min`)));
   v.append(chartCard('Bodyweight', { xDomain: xd, unit: 'kg', height: 240, series: [{ name: 'Morning weight', color: '--text-3', points: pts(rows, 'weight'), dots: true, width: 1, alpha: .6, r: 2.5, digits: 1, unit: 'kg' }, { name: '7-day average', color: '--c-weight', points: rolling7(rows), digits: 2, unit: 'kg', width: 2.5, area: true }] }));
-  v.append(dis('Nutrition', `Avg ${fmt(R.kcal)} kcal · ${fmt(R.protein)} g protein`, () => [
-    el('div', { class: 'tiles t3', style: 'margin-top:4px' }, tile('Protein', fmt(R.protein), 'g'), tile('Carbs', fmt(R.carbs), 'g'), tile('Fat', fmt(R.fat), 'g')),
-    chartCard('Calorie intake', { xDomain: xd, unit: 'kcal', series: [{ name: 'Calories', color: '--c-food', points: pts(rows, 'kcal'), dots: rows.length < 60, unit: 'kcal', maxGap: 3, area: true }] }),
-    chartCard('Protein intake', { xDomain: xd, unit: 'g', series: [{ name: 'Protein', color: '--c-weight', points: pts(rows, 'protein'), dots: rows.length < 60, unit: 'g', maxGap: 3 }] })]));
   v.append(dis('Activity', `Avg ${fmt(R.steps)} steps · ${fmt(R.cardioMin)} min cardio`, () => [
     chartCard('Daily steps', { xDomain: xd, zero: true, series: [{ name: 'Steps', color: '--c-steps', points: pts(rows, 'steps'), dots: rows.length < 60, maxGap: 3, area: true }] }),
     chartCard('Cardio duration', { xDomain: xd, zero: true, unit: 'min', series: [{ name: 'Cardio', color: '--c-cardio', points: pts(rows.filter(r => r.cardioMin > 0), 'cardioMin'), dots: true, unit: 'min' }] })]));
@@ -2072,7 +1867,7 @@ VIEWS.progress = (v, sub) => {
   v.append(dis('Weekly average bodyweight', `${wk.length} weeks`, () => chartCard('Weekly average', { unit: 'kg', xLabel: x => `Week of ${fmtDate(fromDn(x))}`, series: [{ name: 'Weekly avg', color: '--c-weight', points: wk.map(w => ({ x: dn(w.start), y: w.weight })), dots: true, digits: 2, unit: 'kg' }] })));
   v.append(el('p', { class: 'xs faint', style: 'margin:4px 2px' }, 'Averages use only days with a recorded value; missing days are never counted as zero. Tap or drag across a chart to read exact values.'));
 };
-const CMP_METRICS = [['weight', 'Avg bodyweight', 'kg', 2, 0], ['kcal', 'Avg calories', 'kcal', 0, 0], ['protein', 'Avg protein', 'g', 0, 1], ['carbs', 'Avg carbohydrates', 'g', 0, 0], ['fat', 'Avg fat', 'g', 0, 0], ['steps', 'Avg steps', '', 0, 1], ['cardioMin', 'Total cardio', 'min', 0, 1], ['sessions', 'Training sessions', '', 0, 1], ['sleep', 'Avg sleep', 'h', 1, 1], ['days', 'Days with data', '', 0, 1]];
+const CMP_METRICS = [['weight', 'Avg bodyweight', 'kg', 2, 0], ['steps', 'Avg steps', '', 0, 1], ['cardioMin', 'Total cardio', 'min', 0, 1], ['sessions', 'Training sessions', '', 0, 1], ['sleep', 'Avg sleep', 'h', 1, 1], ['days', 'Days with data', '', 0, 1]];
 const NO_PCT = new Set(['sessions', 'days', 'sleep']);
 function compareTable(a, b, la, lb) {
   return tableEl(['Metric', { label: la, num: 1 }, { label: lb, num: 1 }, { label: 'Change', num: 1 }, { label: '%', num: 1 }],
@@ -2107,25 +1902,25 @@ function weeksView(v) {
   v.append(sec('4 weeks up to A'), el('div', { class: 'card' },
     el('div', { class: 'big', style: 'font-size:26px' }, isNum(sl) ? signed(sl * 7, 2) : '—', el('small', {}, 'kg / week')),
     el('div', { class: 'xs faint', style: 'margin:2px 0 12px' }, isNum(sl) ? `Bodyweight trend: least-squares fit of ${fourRows.filter(r => isNum(r.weight)).length} weigh-ins` : 'Not enough weigh-ins for a 4-week trend'),
-    tableEl(['Week', { label: 'Avg kg', num: 1 }, { label: 'Δ kg', num: 1 }, { label: 'kcal', num: 1 }, { label: 'Protein', num: 1 }, { label: 'Steps', num: 1 }, { label: 'Sess.', num: 1 }, { label: 'Days', num: 1 }],
-      four.map(x => x.missing ? [weekLabel(x.start), '—', '—', '—', '—', '—', '—', '0'] : [weekLabel(x.start), fmt(x.weight, 2), x.prev && isNum(x.weight) && isNum(x.prev.weight) ? signed(x.weight - x.prev.weight, 2) : '—', fmt(x.kcal), fmt(x.protein), fmt(x.steps), String(x.sessions), String(x.days)]))));
+    tableEl(['Week', { label: 'Avg kg', num: 1 }, { label: 'Δ kg', num: 1 }, { label: 'Steps', num: 1 }, { label: 'Cardio', num: 1 }, { label: 'Sess.', num: 1 }, { label: 'Days', num: 1 }],
+      four.map(x => x.missing ? [weekLabel(x.start), '—', '—', '—', '—', '—', '0'] : [weekLabel(x.start), fmt(x.weight, 2), x.prev && isNum(x.weight) && isNum(x.prev.weight) ? signed(x.weight - x.prev.weight, 2) : '—', fmt(x.steps), fmt(x.cardioMin), String(x.sessions), String(x.days)]))));
   v.append(chartCard('Weekly average bodyweight', { unit: 'kg', xLabel: x => `Week of ${fmtDate(fromDn(x))}`, series: [{ name: 'Weekly avg', color: '--c-weight', points: d.weekly.filter(x => isNum(x.weight)).map(x => ({ x: dn(x.start), y: x.weight })), dots: true, digits: 2, unit: 'kg', area: true }] }));
   v.append(dis('Full table: A vs B', 'Every metric with % change', () => compareTable(A, B, 'A · ' + weekLabel(ui.wkA), 'B · ' + weekLabel(ui.wkB))));
-  v.append(dis('Weekly history', `${d.weekly.length} weeks · tap a row to set week A`, () => tableEl(['Week', 'Dates', { label: 'Days', num: 1 }, { label: 'Avg kg (n)', num: 1 }, { label: 'Δ kg', num: 1 }, { label: 'kcal', num: 1 }, { label: 'P', num: 1 }, { label: 'C', num: 1 }, { label: 'F', num: 1 }, { label: 'Steps', num: 1 }, { label: 'Cardio min', num: 1 }, { label: 'Sessions', num: 1 }, { label: 'Sleep h', num: 1 }],
-    d.weekly.slice().reverse().map(x => ({ onclick: () => { ui.wkA = x.start; ui.wkB = addDays(x.start, -7); render(); scrollTo(0, 0); }, cells: [x.key, `${fmtShort(x.start)} – ${fmtShort(x.end)}`, String(x.days), isNum(x.weight) ? `${fmt(x.weight, 2)} (${x.weightN})` : '—', x.prev && isNum(x.weight) && isNum(x.prev.weight) ? signed(x.weight - x.prev.weight, 2) : '—', fmt(x.kcal), fmt(x.protein), fmt(x.carbs), fmt(x.fat), fmt(x.steps), fmt(x.cardioMin), String(x.sessions), fmt(x.sleep, 1)] })), { max: 600 })));
+  v.append(dis('Weekly history', `${d.weekly.length} weeks · tap a row to set week A`, () => tableEl(['Week', 'Dates', { label: 'Days', num: 1 }, { label: 'Avg kg (n)', num: 1 }, { label: 'Δ kg', num: 1 }, { label: 'Steps', num: 1 }, { label: 'Cardio min', num: 1 }, { label: 'Sessions', num: 1 }, { label: 'Sleep h', num: 1 }],
+    d.weekly.slice().reverse().map(x => ({ onclick: () => { ui.wkA = x.start; ui.wkB = addDays(x.start, -7); render(); scrollTo(0, 0); }, cells: [x.key, `${fmtShort(x.start)} – ${fmtShort(x.end)}`, String(x.days), isNum(x.weight) ? `${fmt(x.weight, 2)} (${x.weightN})` : '—', x.prev && isNum(x.weight) && isNum(x.prev.weight) ? signed(x.weight - x.prev.weight, 2) : '—', fmt(x.steps), fmt(x.cardioMin), String(x.sessions), fmt(x.sleep, 1)] })), { max: 600 })));
 }
-const M_METRICS = { weight: ['Avg bodyweight', 'kg', 2], kcal: ['Avg calories', 'kcal', 0], protein: ['Avg protein', 'g', 0], carbs: ['Avg carbs', 'g', 0], fat: ['Avg fat', 'g', 0], fiber: ['Avg fiber', 'g', 0], steps: ['Avg steps', '', 0], cardioMin: ['Total cardio', 'min', 0], cardioSessions: ['Cardio sessions', '', 0], sessions: ['Training sessions', '', 0], sleep: ['Avg sleep', 'h', 1] };
+const M_METRICS = { weight: ['Avg bodyweight', 'kg', 2], steps: ['Avg steps', '', 0], cardioMin: ['Total cardio', 'min', 0], cardioSessions: ['Cardio sessions', '', 0], sessions: ['Training sessions', '', 0], sleep: ['Avg sleep', 'h', 1] };
 function monthsView(v) {
   const d = D(), [ml, mu, md] = M_METRICS[ui.mMetric];
   v.append(chipPick(Object.entries(M_METRICS).map(([k, [l]]) => [k, l.replace('Avg ', '')]), ui.mMetric, k => { ui.mMetric = k; render(); }, { scroll: true }), el('div', { style: 'height:12px' }));
-  const dailyKey = ['weight', 'kcal', 'protein', 'carbs', 'fat', 'fiber', 'steps', 'sleep'].includes(ui.mMetric) ? ui.mMetric : null;
+  const dailyKey = ['weight', 'steps', 'sleep'].includes(ui.mMetric) ? ui.mMetric : null;
   const series = [{ name: `Monthly ${ml.toLowerCase()}`, color: '--s2', points: d.monthly.filter(m => isNum(m[ui.mMetric])).map(m => ({ x: dn(m.key + '-15'), y: m[ui.mMetric] })), dots: true, digits: md, unit: mu, width: 2.5 }];
   if (dailyKey) series.unshift({ name: 'Daily values', color: '--text-3', points: pts(d.rows, dailyKey), width: 1, alpha: .45, digits: md, unit: mu, maxGap: 4 });
   v.append(chartCard(`${ml}${mu ? ` (${mu})` : ''}`, { unit: mu, zero: ['sessions', 'cardioSessions', 'cardioMin'].includes(ui.mMetric), height: 260, series, xLabel: x => fmtDate(fromDn(x)) }));
   const lastM = d.monthly.at(-1), prevM = lastM?.prev;
   if (lastM) v.append(el('div', { class: 'tiles' }, tile(fmtMonth(lastM.key), fmt(lastM[ui.mMetric], md), mu, `${lastM.days} days with data`), tile(prevM ? fmtMonth(prevM.key) : 'Previous month', fmt(prevM?.[ui.mMetric], md), mu, prevM && isNum(lastM[ui.mMetric]) && isNum(prevM[ui.mMetric]) ? `change ${signed(lastM[ui.mMetric] - prevM[ui.mMetric], md || 1)} ${mu}` : '')));
-  v.append(dis('Monthly averages', `${d.monthly.length} months`, () => tableEl(['Month', { label: 'Days', num: 1 }, { label: 'Avg kg (n)', num: 1 }, { label: 'Δ kg', num: 1 }, { label: 'kcal', num: 1 }, { label: 'Protein', num: 1 }, { label: 'Carbs', num: 1 }, { label: 'Fat', num: 1 }, { label: 'Steps', num: 1 }, { label: 'Cardio min', num: 1 }, { label: 'Cardio sess.', num: 1 }, { label: 'Training sess.', num: 1 }, { label: 'Sleep h', num: 1 }],
-    d.monthly.slice().reverse().map(m => [fmtMonth(m.key), String(m.days), isNum(m.weight) ? `${fmt(m.weight, 2)} (${m.weightN})` : '—', m.prev && isNum(m.weight) && isNum(m.prev.weight) ? signed(m.weight - m.prev.weight, 2) : '—', fmt(m.kcal), fmt(m.protein), fmt(m.carbs), fmt(m.fat), fmt(m.steps), fmt(m.cardioMin), String(m.cardioSessions), String(m.sessions), fmt(m.sleep, 1)])), true));
+  v.append(dis('Monthly averages', `${d.monthly.length} months`, () => tableEl(['Month', { label: 'Days', num: 1 }, { label: 'Avg kg (n)', num: 1 }, { label: 'Δ kg', num: 1 }, { label: 'Steps', num: 1 }, { label: 'Cardio min', num: 1 }, { label: 'Cardio sess.', num: 1 }, { label: 'Training sess.', num: 1 }, { label: 'Sleep h', num: 1 }],
+    d.monthly.slice().reverse().map(m => [fmtMonth(m.key), String(m.days), isNum(m.weight) ? `${fmt(m.weight, 2)} (${m.weightN})` : '—', m.prev && isNum(m.weight) && isNum(m.prev.weight) ? signed(m.weight - m.prev.weight, 2) : '—', fmt(m.steps), fmt(m.cardioMin), String(m.cardioSessions), String(m.sessions), fmt(m.sleep, 1)])), true));
   const exRows = [];
   for (const [id, ss] of d.exSessions) {
     const byM = new Map(); for (const s of ss) if (isNum(s.e1rm)) byM.set(monthKey(s.date), Math.max(byM.get(monthKey(s.date)) ?? 0, s.e1rm));
@@ -2299,22 +2094,19 @@ VIEWS.more = (v, sub) => {
 };
 function recordsView(v) {
   const d = D(); if (ui.dbTab === 'manage') ui.dbTab = 'daily';
-  v.append(segLocal([['daily', `Days ${d.rows.length}`], ['sets', `Sets ${S.sets.size}`], ['meals', `Meals ${S.meals.size}`], ['photos', `Photos ${S.photos.size}`]], ui.dbTab, k => { ui.dbTab = k; render(); }));
+  if (ui.dbTab === 'meals') ui.dbTab = 'daily';
+  v.append(segLocal([['daily', `Days ${d.rows.length}`], ['sets', `Sets ${S.sets.size}`], ['photos', `Photos ${S.photos.size}`]], ui.dbTab, k => { ui.dbTab = k; render(); }));
   const demo = r => r.sample ? el('span', { class: 'pill demo' }, 'demo') : '';
   if (ui.dbTab === 'daily') {
     v.append(el('div', { class: 'row between', style: 'margin-bottom:10px' }, el('span', { class: 'xs faint' }, 'Tap a date to correct it.'), el('button', { class: 'btn sm tonal', onclick: () => exportCSV('daily') }, svg('download'), 'CSV')),
-      tableEl(['Date', { label: 'kg', num: 1 }, { label: 'kcal', num: 1 }, { label: 'P', num: 1 }, { label: 'C', num: 1 }, { label: 'F', num: 1 }, { label: 'Fib', num: 1 }, 'Source', { label: 'Steps', num: 1 }, { label: 'Cardio', num: 1 }, { label: 'Sleep', num: 1 }, 'Training', { label: 'Sets', num: 1 }, 'Notes', '', ''],
-        d.rows.slice().reverse().map(r => ({ cells: [el('a', { href: '#daily', onclick: () => { ui.dailyDate = r.date; } }, fmtDate(r.date)), fmt(r.weight, 1), fmt(r.kcal), fmt(r.protein), fmt(r.carbs), fmt(r.fat), fmt(r.fiber), r.nutriSource, fmt(r.steps), fmt(r.cardioMin), fmt(r.sleep, 1), r.trained === true ? (r.trainType || 'yes') : r.trained === false ? 'rest' : '—', r.nSets ? String(r.nSets) : '', r.notes.slice(0, 40), demo(r),
+      tableEl(['Date', { label: 'kg', num: 1 }, { label: 'Steps', num: 1 }, { label: 'Cardio', num: 1 }, { label: 'Sleep', num: 1 }, 'Training', { label: 'Sets', num: 1 }, 'Notes', '', ''],
+        d.rows.slice().reverse().map(r => ({ cells: [el('a', { href: '#daily', onclick: () => { ui.dailyDate = r.date; } }, fmtDate(r.date)), fmt(r.weight, 1), fmt(r.steps), fmt(r.cardioMin), fmt(r.sleep, 1), r.trained === true ? (r.trainType || 'yes') : r.trained === false ? 'rest' : '—', r.nSets ? String(r.nSets) : '', r.notes.slice(0, 40), demo(r),
           S.days.has(r.date) ? el('button', { class: 'btn icon sm ghost', 'aria-label': 'Delete daily entry', onclick: async () => { if (confirm(`Delete the daily entry for ${fmtDate(r.date)}? (Meals and sets for that date are kept.)`)) { await remove('days', r.date); render(); } } }, svg('trash')) : ''] })), { max: 640 }));
   } else if (ui.dbTab === 'sets') {
     const t = tableSets(); const all = t.rows.slice().reverse(); const lim = ui.setLim || 500;
     v.append(el('div', { class: 'row between', style: 'margin-bottom:10px' }, el('span'), el('button', { class: 'btn sm tonal', onclick: () => exportCSV('sets') }, svg('download'), 'CSV')),
       tableEl(t.cols.slice(0, -1).map((c, i) => ({ label: c, num: i >= 3 && i <= 8 })), all.slice(0, lim).map(r => [fmtDate(r[0].d), ...r.slice(1, -1).map(x => x == null ? '' : typeof x === 'number' ? fmt(x, x % 1 ? 1 : 0) : x)]), { max: 640 }),
       all.length > lim ? el('button', { class: 'btn tonal block', style: 'margin-top:8px', onclick: () => { ui.setLim = lim + 1000; render(); } }, `Show more (${all.length - lim} remaining)`) : '');
-  } else if (ui.dbTab === 'meals') {
-    const t = tableMeals();
-    v.append(el('div', { class: 'row between', style: 'margin-bottom:10px' }, el('span'), el('button', { class: 'btn sm tonal', onclick: () => exportCSV('meals') }, svg('download'), 'CSV')),
-      tableEl(['Date', 'Meal', 'Food', { label: 'g', num: 1 }, { label: 'kcal', num: 1 }, { label: 'P', num: 1 }, { label: 'C', num: 1 }, { label: 'F', num: 1 }, { label: 'Fib', num: 1 }], t.rows.slice().reverse().slice(0, 2000).map(r => [el('a', { href: '#nutrition', onclick: () => { ui.nutDate = r[0].d; } }, fmtDate(r[0].d)), `Meal ${r[1]}`, r[2], fmt(r[3]), fmt(r[4]), fmt(r[5], 1), fmt(r[6], 1), fmt(r[7], 1), fmt(r[8], 1)]), { max: 640 }));
   } else {
     v.append(tableEl(['Date', 'Week', 'Pose', 'File (in backup folder)', 'Original name', 'Size', 'Resolution', 'Note', ''],
       [...S.photos.values()].sort((a, b) => a.date < b.date ? 1 : -1).map(p => [fmtDate(p.date), isoWeek(p.date).key, poseLabel(p.pose), photoPath(p), p.name || '', p.size ? (p.size / 1048576).toFixed(2) + ' MB' : '', p.w ? `${p.w}×${p.h}` : '', p.note || '', p.missing ? el('span', { class: 'pill' }, 'file missing') : demo(p)]), { max: 640 }));
@@ -2340,10 +2132,10 @@ function exportView(v) {
   v.append(el('div', { class: 'card' }, el('div', { class: 'lbl', style: 'margin-bottom:8px' }, 'Excel / Google Sheets'),
     el('button', { class: 'btn primary block', onclick: exportXlsx }, svg('download'), 'Export Excel workbook (.xlsx)'),
     el('p', { class: 'small muted', style: 'margin:10px 0 0' }, 'Sheets: Daily, Weekly, Monthly (live AVERAGEIFS/SUMIFS formulas over the Daily sheet, blanks ignored), Exercise sessions, Sets, Meal items, Food library, Photos. Opens in Excel, Google Sheets, Numbers and LibreOffice.')),
-    el('div', { class: 'card' }, el('div', { class: 'lbl', style: 'margin-bottom:10px' }, 'CSV'), el('div', { class: 'chips' }, ['daily', 'weekly', 'monthly', 'sets', 'meals'].map(k => el('button', { class: 'chip', onclick: () => exportCSV(k) }, svg('download'), k)))));
+    el('div', { class: 'card' }, el('div', { class: 'lbl', style: 'margin-bottom:10px' }, 'CSV'), el('div', { class: 'chips' }, ['daily', 'weekly', 'monthly', 'sets'].map(k => el('button', { class: 'chip', onclick: () => exportCSV(k) }, svg('download'), k)))));
 }
 function demoView(v) {
-  v.append(el('div', { class: 'card' }, el('p', { style: 'margin:0 0 12px' }, hasSample() ? 'Demo data is loaded. Every demo record is flagged “demo” and is removed with one tap; your own records are untouched.' : 'Load 12 weeks of sample records (weigh-ins, meals, sessions, photos) to explore every screen. Removable with one tap.'),
+  v.append(el('div', { class: 'card' }, el('p', { style: 'margin:0 0 12px' }, hasSample() ? 'Demo data is loaded. Every demo record is flagged “demo” and is removed with one tap; your own records are untouched.' : 'Load 12 weeks of sample records (weigh-ins, sessions, photos) to explore every screen. Removable with one tap.'),
     el('div', { class: 'btns' }, el('button', { class: 'btn' + (hasSample() ? '' : ' primary'), onclick: loadDemo }, hasSample() ? 'Reload demo data' : 'Load demo data'), hasSample() ? el('button', { class: 'btn danger', onclick: () => removeSample() }, 'Remove demo data') : '')));
 }
 
