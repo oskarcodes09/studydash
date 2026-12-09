@@ -8,6 +8,16 @@ This is your original Physique Log with:
 
 Your existing features (dashboard, daily tracking, meals, training, progression, photos, reports, Excel export, ZIP backup, backup folder) are unchanged.
 
+## Layout (v4 redesign)
+Four tabs at the bottom: **Today · Training · Progress · Profile**, plus a **+** button (top right) that logs anything from any screen.
+- **Today**: one-tap logging for weight, workout, steps, cardio, check-in and photos; rings for steps today and training sessions and cardio this week; bodyweight trend, this week, last session, latest photos. "More insights" expands for detail.
+- **Training**: *Log* (repeat a previous session with weights pre-filled, kg/reps/RIR per set, previous set shown on every row), *Progression*, *Exercises*.
+- **No nutrition tracking** (calories are tracked in MyFitnessPal). Nutrition records from earlier versions are kept in storage, backups and the Excel export, but are not shown.
+- **Progress**: *Overview* charts (tap or drag to read exact values), *Weeks* (pick any two weeks to compare), *Months*, *Photos* (side-by-side, slider, flip).
+- **Profile**: targets, Google Drive sync, backup & restore, Excel/CSV export, all records, demo data. The full daily form is under *Daily check-in*.
+
+Targets are stored per device (they are not part of sync or backups). All data, sync, photo storage and calculations are unchanged from v3; old links like `#dashboard` or `#database` still open the right screen.
+
 ## 1. Put it online (GitHub, same account as StudyDash)
 1. github.com → **+ → New repository** → name `physiquelog` → **Public** → Create.
 2. **uploading an existing file** → drag in *everything inside* this folder (`index.html`, `config.js`, `sw.js`, `manifest.webmanifest`, `icons` folder, `README.md`) → **Commit changes**.
