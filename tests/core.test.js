@@ -407,3 +407,43 @@ test('stats: study vs task time never mixed; categories; school elapsed only; we
   assert.strictEqual(mo.active, 1);
   assert.strictEqual(mo.weeks.length, 12);
 });
+
+/* ---------- habit heatmap + streaks ---------- */
+function habitState() {
+  const s = C.emptyState();
+  const created = Date.parse('2026-11-01T09:00:00');
+  s.habits.a = { id: 'a', name: 'Shower', type: 'daily', status: 'active', createdAt: created };
+  s.habits.b = { id: 'b', name: 'Gym', type: 'weekdays', days: [1, 3, 5], status: 'active', createdAt: created };
+  const log = (hid, k) => { s.habitLogs[hid + '|' + k] = { key: hid + '|' + k, habitId: hid, date: k, at: 1, deleted: false }; };
+  return { s, log };
+}
+test('heatmap: level reflects share of the day\'s habits done', () => {
+  const { s, log } = habitState();
+  log('a', '2026-12-07'); log('b', '2026-12-07'); // Mon: both expected, both done
+  log('a', '2026-12-08');                         // Tue: only a expected, done
+  const hs = C.liveHabits(s, { all: true });
+  const day = k => C.habitDay(s, hs, Date.parse(k + 'T12:00:00'));
+  assert.deepStrictEqual([day('2026-12-07').done, day('2026-12-07').of], [2, 2]);
+  assert.deepStrictEqual([day('2026-12-08').done, day('2026-12-08').of], [1, 1]);
+  assert.strictEqual(C.heatLevel(2, 2), 4); assert.strictEqual(C.heatLevel(1, 2), 2); assert.strictEqual(C.heatLevel(0, 2), 0);
+  const cols = C.habitHeatmap(s, hs, Date.parse('2026-12-09T20:00:00'), 53, 1);
+  assert.strictEqual(cols.length, 53); assert.ok(cols.every(c => c.length === 7));
+  const last = cols.at(-1); // week of Mon 7 Dec
+  assert.strictEqual(last[0].k, '2026-12-07'); assert.strictEqual(last[0].level, 4);
+  assert.ok(last[3].future && last[6].future, 'Thu–Sun after Wed 9 Dec are future');
+});
+test('streaks: rest days are neutral, missed expected days break, today never breaks', () => {
+  const { s, log } = habitState();
+  const g = { id: 'g', name: 'Gym', type: 'weekdays', days: [1, 3, 5], status: 'active', createdAt: Date.parse('2026-11-30T09:00:00') };
+  s.habits = { g };
+  ['2026-11-30', '2026-12-02', '2026-12-04', '2026-12-07'].forEach(k => log('g', k)); // Mon Wed Fri Mon
+  let r = C.habitStreaks(s, [g], Date.parse('2026-12-09T08:00:00')); // Wed 9 Dec, not done yet
+  assert.strictEqual(r.current, 4, 'Tue/Thu/weekend are neutral; unfinished Wednesday does not break');
+  assert.strictEqual(r.max, 4); assert.strictEqual(r.activeDays, 4); assert.strictEqual(r.total, 4);
+  r = C.habitStreaks(s, [g], Date.parse('2026-12-10T08:00:00')); // Thu: Wed was missed
+  assert.strictEqual(r.current, 0); assert.strictEqual(r.max, 4);
+  const w = { id: 'w', name: 'Long walk', type: 'weekly', perWeek: 2, status: 'active', createdAt: Date.parse('2026-12-01T09:00:00') };
+  s.habits = { w }; log('w', '2026-12-02');
+  r = C.habitStreaks(s, [w], Date.parse('2026-12-09T08:00:00'));
+  assert.strictEqual(r.current, 1, 'weekly habits are never "expected", so gaps do not break them');
+});

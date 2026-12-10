@@ -908,6 +908,7 @@
     h += readinessCard();
     h += `<div class="section-t">TODAY <span class="faint">${doneN}/${today.length}</span></div>`;
     h += today.length ? `<div class="list">${today.map(x => habitRow(x.h, { stacked: x.stacked })).join('')}</div>${today.length && doneN === today.length ? '<div class="allset">ALL SET FOR TODAY.</div>' : ''}` : `<div class="card empty-line">NOTHING SCHEDULED TODAY</div>`;
+    h += activityCard(all);
     const later = active.filter(x => !today.some(t => t.h.id === x.id));
     if (later.length) h += `<div class="section-t">NOT TODAY</div><div class="list">${later.map(x => `<div class="item dim" data-action="open-habit" data-id="${esc(x.id)}"><span class="bar" style="background:${esc(catColor(x.category))}"></span><div class="grow"><div class="title">${esc(x.name)}</div><div class="sub">${FREQ_LABEL(x)}${x.type === 'weekly' ? ' · TARGET MET THIS WEEK' : ''}</div></div></div>`).join('')}</div>`;
     const sec = (key, label, list) => list.length ? `<div class="section-t" data-action="toggle-hsec" data-s="${key}" style="cursor:pointer">${label} (${list.length}) ${ui.hOpen?.[key] ? '▾' : '▸'}</div>${ui.hOpen?.[key] ? `<div class="list">${list.map(x => `<div class="item dim" data-action="open-habit" data-id="${esc(x.id)}"><span class="bar" style="background:${esc(catColor(x.category))}"></span><div class="grow"><div class="title">${esc(x.name)}</div><div class="sub">${C.habitLogs(state, x.id).length} TIMES DONE</div></div></div>`).join('')}</div>` : ''}` : '';
@@ -1201,18 +1202,49 @@
       <label class="f"><span>Environment: what will you prepare / remove?</span><input type="text" name="env" maxlength="100" value="${esc(h ? h.env || '' : '')}" placeholder="Book on my pillow, phone in the other room"></label>
       <button class="btn primary block" type="submit">${id ? 'Save' : 'Create habit'}</button></form>`);
   }
-  function habitGrid(h) {
-    // 12 weeks, columns = weeks, rows = weekdays (Mon..Sun); past 7 days are tappable to correct the log
-    const today = C.startOfDay(T()), start = C.addDays(ws(today), -77), wso = state.settings.weekStartsOn;
+  /** GitHub / LeetCode-style year grid. cell(x) → { cls, attrs } for each past day. Starts scrolled to the current week. */
+  const WD = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
+  function heatmapHtml(cols, color, cell) {
+    const wso = state.settings.weekStartsOn || 0, today = todayKey();
+    const days = [0, 1, 2, 3, 4, 5, 6].map(r => `<span>${r % 2 === 0 && r < 6 ? WD[(wso + r) % 7] : ''}</span>`).join('');
+    let months = '', prevM = -1;
+    cols.forEach((c, i) => { const m = new Date(c[0].t).getMonth(); months += `<span>${m !== prevM && i < cols.length - 1 ? new Date(c[0].t).toLocaleDateString('en', { month: 'short' }).toUpperCase() : ''}</span>`; prevM = m; });
     let cells = '';
-    for (let w = 0; w < 12; w++) for (let d = 0; d < 7; d++) {
-      const t = C.addDays(start, w * 7 + d), k = C.dayKey(t), log = C.habitLog(state, h.id, k);
-      if (t > today) { cells += `<i class="gc future"></i>`; continue; }
-      const sched = h.type === 'daily' || (h.type === 'weekdays' && (h.days || []).includes(new Date(t).getDay()));
-      const editable = today - t < 7 * C.DAY && t >= C.habitStartDay(h);
-      cells += `<i class="gc ${log ? (log.tiny ? 'tiny' : 'on') : sched && t >= C.habitStartDay(h) ? 'sched' : ''} ${editable ? 'ed' : ''} ${t === today ? 'today' : ''}" ${editable ? `data-action="habit-day" data-id="${esc(h.id)}" data-k="${k}"` : ''} title="${k}"></i>`;
+    for (const c of cols) for (const x of c) {
+      if (x.future) { cells += '<i class="hc fut"></i>'; continue; }
+      const o = cell(x); cells += `<i class="hc ${o.cls || ''}${x.k === today ? ' now' : ''}" ${o.attrs || ''}></i>`;
     }
-    return `<div class="hgrid" style="--hc:${esc(catColor(h.category))}">${cells}</div><div class="legend"><span><i class="gc on"></i>DONE</span><span><i class="gc tiny"></i>MIN</span><span><i class="gc sched"></i>OPEN DAY</span><span class="faint">TAP LAST 7 DAYS TO CORRECT</span></div>`;
+    return `<div class="hm" style="--hc:${esc(color)};--n:${cols.length}"><div class="hm-days">${days}</div><div class="hm-scroll"><div class="hm-in"><div class="hm-months">${months}</div><div class="hm-grid">${cells}</div></div></div></div>`;
+  }
+  const hmScale = '<span class="hm-scale">LESS <i class="hc l0"></i><i class="hc l1"></i><i class="hc l2"></i><i class="hc l3"></i><i class="hc l4"></i> MORE</span>';
+  function activityCard(all) {
+    const f = ui.hmFilter && all.some(x => x.id === ui.hmFilter) ? all.filter(x => x.id === ui.hmFilter) : all;
+    const one = f.length === 1 && ui.hmFilter ? f[0] : null, color = one ? catColor(one.category) : 'var(--up)';
+    const cols = C.habitHeatmap(state, f, T(), 53, state.settings.weekStartsOn), st = C.habitStreaks(state, f, T());
+    const name = id => esc(hab(id)?.name || '');
+    const grid = heatmapHtml(cols, color, x => {
+      const when = new Date(x.t).toLocaleDateString('en', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+      const info = one ? `${when} · ${x.done ? (C.habitLog(state, one.id, x.k)?.tiny ? 'done (minimum)' : 'done') : x.of ? 'not done' : 'rest day'}`
+        : `${when} · ${x.done}/${x.of || x.done} habits${x.ids.length ? ': ' + x.ids.map(name).join(', ') : ''}`;
+      return { cls: 'l' + x.level, attrs: `data-action="hm-cell" data-info="${esc(info)}"` };
+    });
+    const sel = `<select class="hm-filter" data-action="hm-filter" aria-label="Show habit"><option value="">ALL HABITS</option>${all.map(x => `<option value="${esc(x.id)}" ${ui.hmFilter === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>`;
+    return `<div class="section-t">ACTIVITY</div><div class="card hmcard">
+      <div class="row between" style="gap:8px;align-items:flex-start"><div><span class="hm-big">${st.yearTotal}</span><div class="small faint">COMPLETIONS IN THE PAST YEAR</div></div>${all.length > 1 ? sel : ''}</div>
+      <div class="hm-stats"><div><div class="stat-l">CURRENT STREAK</div><div class="hm-sv">${st.current}<small> ${st.current === 1 ? 'DAY' : 'DAYS'}</small></div></div><div><div class="stat-l">MAX STREAK</div><div class="hm-sv">${st.max}<small> DAYS</small></div></div><div><div class="stat-l">ACTIVE DAYS</div><div class="hm-sv">${st.activeDays}</div></div></div>
+      ${grid}
+      <div class="hm-foot"><span id="hmInfo" class="faint">TAP A DAY</span>${hmScale}</div></div>`;
+  }
+  function habitGrid(h) {
+    // full year for one habit; the past 7 days stay tappable to correct the log
+    const today = C.startOfDay(T()), cols = C.habitHeatmap(state, [h], T(), 53, state.settings.weekStartsOn), st = C.habitStreaks(state, [h], T());
+    const grid = heatmapHtml(cols, catColor(h.category), x => {
+      const log = C.habitLog(state, h.id, x.k), editable = today - x.t < 7 * C.DAY && x.t >= C.habitStartDay(h);
+      const sched = h.type === 'daily' || (h.type === 'weekdays' && (h.days || []).includes(new Date(x.t).getDay()));
+      return { cls: (log ? (log.tiny ? 'l2' : 'l4') : 'l0') + (!log && sched && x.t >= C.habitStartDay(h) && h.status === 'active' ? ' sched' : '') + (editable ? ' ed' : ''), attrs: editable ? `data-action="habit-day" data-id="${esc(h.id)}" data-k="${x.k}" title="${x.k}"` : `title="${x.k}"` };
+    });
+    return `<div class="hm-stats" style="margin:0 0 10px"><div><div class="stat-l">CURRENT STREAK</div><div class="hm-sv">${st.current}<small> DAYS</small></div></div><div><div class="stat-l">MAX STREAK</div><div class="hm-sv">${st.max}<small> DAYS</small></div></div><div><div class="stat-l">PAST YEAR</div><div class="hm-sv">${st.yearTotal}<small> ×</small></div></div></div>
+      ${grid}<div class="legend"><span><i class="hc l4"></i>DONE</span><span><i class="hc l2"></i>MIN</span><span><i class="hc l0 sched"></i>OPEN DAY</span><span class="faint">TAP LAST 7 DAYS TO CORRECT</span></div>`;
   }
   function openHabit(id) {
     openSheet(() => {
@@ -1227,7 +1259,7 @@
           <div class="btns"><button class="btn sm ghost" data-action="habit-levelup-later" data-id="${esc(h.id)}">NOT NOW</button></div></div>` : ''}
         <div class="stats" style="margin-top:12px"><div class="card"><div class="stat-l">TIMES DONE</div><div class="stat-v">${total}</div><div class="stat-s">ALL TIME · NEVER RESETS</div></div>
           <div class="card"><div class="stat-l">LAST 4 WEEKS</div><div class="stat-v">${c.pct == null ? '—' : c.done}<small>${c.pct == null ? '' : '/' + c.of}</small></div><div class="stat-s">${c.pct == null ? 'JUST STARTED' : Math.round(c.pct * 100) + '% OF OPEN DAYS'}</div></div></div>
-        ${h.type !== 'once' ? `<h3>12 WEEKS</h3>${habitGrid(h)}` : ''}
+        ${h.type !== 'once' ? `<h3>PAST YEAR</h3>${habitGrid(h)}` : ''}
         ${formationBlock(h)}
         <h3>PLAN</h3><div class="plan">
           <div><span class="faint">WHEN</span>${plan ? esc(plan) : '<span class="faint">not set</span>'}</div>
@@ -1605,6 +1637,7 @@
       case 'open-habit': openHabit(d.id); break;
       case 'open-system': openSystem(); break;
       case 'toggle-hsec': ui.hOpen[d.s] = !ui.hOpen[d.s]; render(); break;
+      case 'hm-cell': { const i = $('#hmInfo'); if (i) { i.textContent = d.info; i.classList.remove('faint'); } document.querySelectorAll('.hc.sel').forEach(x => x.classList.remove('sel')); el.classList.add('sel'); break; }
       case 'habit-check': {
         const h = hab(d.id); if (!h) break;
         const k = todayKey(), key = h.id + '|' + k, cur = C.habitLog(state, h.id, k);
@@ -1688,6 +1721,7 @@
     if (!a) return;
     switch (a) {
       case 'toggle-all-events': ui.showAllEvents = el.checked; render(); break;
+      case 'hm-filter': ui.hmFilter = el.value || null; render(); break;
       case 'block-complete-switch':
         if (el.checked) { el.checked = false; completeBlockFlow(d.key); }
         else commit(() => setMeta(d.key, { completed: false, completedAt: 0 }));

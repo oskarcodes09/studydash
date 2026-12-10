@@ -657,6 +657,59 @@
     return rows.map(r => r.map(q).join(',')).join('\n');
   }
 
+  /* ---------- Habit heatmap (GitHub / LeetCode style) ---------- */
+  /** Daily and weekday habits are "expected" on their scheduled days while active; weekly and one-time habits never are (only completions count). */
+  function habitExpected(h, t) {
+    if (h.deleted || h.status !== 'active' || startOfDay(t) < habitStart(h)) return false;
+    if (h.type === 'weekdays') return (h.days || []).includes(new Date(t).getDay());
+    return !h.type || h.type === 'daily';
+  }
+  /** One day for a set of habits: how many were done, and out of how many that counted (expected or done). */
+  function habitDay(state, habits, t) {
+    const k = dayKey(t), ids = []; let of = 0;
+    for (const h of habits) { const l = habitLog(state, h.id, k); if (l) ids.push(h.id); if (l || habitExpected(h, t)) of++; }
+    return { k, t, done: ids.length, ids, of };
+  }
+  /** 0 = nothing done; 1–4 = share of that day's habits done (4 = all of them). */
+  function heatLevel(done, of) {
+    if (!done) return 0; const r = of ? done / of : 1;
+    return r >= 1 ? 4 : r >= 0.6 ? 3 : r >= 0.3 ? 2 : 1;
+  }
+  /** Columns of weeks (oldest first), each 7 days starting on weekStartsOn, ending with the current week. */
+  function habitHeatmap(state, habits, nowT, weeks, weekStartsOn) {
+    const today = startOfDay(nowT || Date.now()), start = addDays(startOfWeek(today, weekStartsOn), -7 * ((weeks || 53) - 1)), cols = [];
+    for (let w = 0; w < (weeks || 53); w++) {
+      const col = [];
+      for (let d = 0; d < 7; d++) {
+        const t = addDays(start, w * 7 + d);
+        if (t > today) { col.push({ k: dayKey(t), t, future: true, done: 0, of: 0, ids: [], level: 0 }); continue; }
+        const x = habitDay(state, habits, t); x.level = heatLevel(x.done, x.of); col.push(x);
+      }
+      cols.push(col);
+    }
+    return cols;
+  }
+  /**
+   * Streaks over a set of habits. A day with ≥1 completion extends the streak; a day breaks it only
+   * when something was expected and nothing was done. Days with nothing expected (rest days of a
+   * weekday habit, weekly habits) are neutral, and an unfinished today never breaks it.
+   */
+  function habitStreaks(state, habits, nowT) {
+    const today = startOfDay(nowT || Date.now()), logs = habits.flatMap(h => habitLogs(state, h.id));
+    const yearFrom = dayKey(addDays(today, -364));
+    const out = { current: 0, max: 0, activeDays: 0, total: logs.length, yearTotal: logs.filter(l => l.date >= yearFrom && l.date <= dayKey(today)).length };
+    if (!habits.length) return out;
+    let first = Math.min(...habits.map(habitStart)); for (const l of logs) first = Math.min(first, startOfDay(fromDayKey(l.date)));
+    let run = 0;
+    for (let t = first; t <= today; t = addDays(t, 1)) {
+      const x = habitDay(state, habits, t);
+      if (x.done) { run++; out.activeDays++; if (run > out.max) out.max = run; }
+      else if (x.of && t < today) run = 0;
+    }
+    out.current = run;
+    return out;
+  }
+
   const api = {
     DAY, COLLECTIONS, PALETTE, TOPIC_STATUSES, uid, emptyState, normalize, mergeState, mergeMap,
     startOfDay, addDays, startOfWeek, startOfMonth, overlap, daysUntil,
@@ -667,6 +720,7 @@
     upcomingExams, examProgress, sessionsCsv, taskProgress, todayTasks,
     sessionKind, taskCategory, sessionCategory, taskMs, taskTimeById, tasksDoneIn, dayStats, weekStats, monthStats, activeDaySet, ENERGY, STAGE_E, MOON_E, milestones,
     habitStartDay: habitStart, dayKey, fromDayKey, POINTS, STAGES, MOONS, liveHabits, habitLog, habitLogs, habitScheduledOn, weekCount, habitConsistency, levelUpReady, growth,
+    habitExpected, habitDay, heatLevel, habitHeatmap, habitStreaks,
     liveInbox, inboxReviewDue, AUTO_K, SRBAI, MAX_FORMING, estAutomaticity, habitPhase, autoCheckDue, srbaiScore, newHabitReadiness
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
