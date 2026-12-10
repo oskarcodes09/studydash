@@ -684,15 +684,16 @@ function computeDerived() {
   }
   return { setsByDate, setsByEx, mealTotals, mealsByDate, rows, byDate, weekly, monthly, wMap, mMap, exSessions };
 }
+const pos = v => { const n = num(v); return isNum(n) && n > 0 ? n : null; }; // 0 = not entered: never averaged in
 function buildRow(date, d, mt, sets) {
   const useMeals = !!(mt && mt.items);
   const r = {
-    date, weight: num(d.weight),
-    kcal: useMeals ? mt.kcal : num(d.kcal), protein: useMeals ? mt.protein : num(d.protein),
+    date, weight: pos(d.weight),
+    kcal: pos(useMeals ? mt.kcal : d.kcal), protein: pos(useMeals ? mt.protein : d.protein),
     carbs: useMeals ? mt.carbs : num(d.carbs), fat: useMeals ? mt.fat : num(d.fat), fiber: useMeals ? mt.fiber : num(d.fiber),
     nutriSource: useMeals ? 'meal log' : (['kcal', 'protein', 'carbs', 'fat', 'fiber'].some(k => isNum(num(d[k]))) ? 'manual' : ''),
-    steps: num(d.steps), cardioMin: num(d.cardioMin), cardioType: d.cardioType || '', distance: num(d.distance),
-    sleep: num(d.sleep), sleepQ: num(d.sleepQ), energy: num(d.energy),
+    steps: pos(d.steps), cardioMin: num(d.cardioMin), cardioType: d.cardioType || '', distance: num(d.distance),
+    sleep: pos(d.sleep), sleepQ: num(d.sleepQ), energy: num(d.energy),
     nSets: sets ? sets.length : 0, trainType: d.trainType || '', trainMin: num(d.trainMin),
     trained: (d.trained === 'yes' || (sets && sets.length)) ? true : d.trained === 'no' ? false : null,
     notes: [d.wNote, d.nNote, d.rNote, d.tNote].filter(Boolean).join(' | '), sample: !!d.sample
@@ -1438,24 +1439,27 @@ function quickSheet() {
       act('camera', '--c-weight', 'Progress photo', 'Front, side, back', () => photoSheet()),
       act('moon', '--c-sleep', 'Daily check-in', 'Sleep, energy, notes, everything', () => go('daily')))));
 }
-function numberSheet({ title, sub, value, placeholder, unit, step = '1', date = today(), onSave }) {
+function numberSheet({ title, sub, value, placeholder, unit, step = '1', date = today(), onSave, onClear }) {
   const inp = el('input', { type: 'number', step, class: 'hero-in', value: value ?? '', placeholder: placeholder ?? '0' });
   const dt = sheetDate(date);
-  const go2 = async () => { const v = num(inp.value); if (!isNum(v) || v < 0) { inp.focus(); return; } await onSave(v, dt.get()); };
+  const go2 = async () => { const v = num(inp.value); if (inp.value.trim() === '' && isNum(value) && onClear) return onClear(dt.get()); if (!isNum(v) || v <= 0) { inp.focus(); return; } await onSave(v, dt.get()); };
   inp.addEventListener('keydown', e => e.key === 'Enter' && go2());
   Sheet.open(el('div', {}, el('h2', {}, title), el('p', { class: 'sub' }, sub),
     el('div', { class: 'unitin' }, inp, el('span', { style: 'font-size:17px;font-weight:600' }, unit)), dt.node,
-    el('button', { class: 'btn primary block', style: 'margin-top:20px', onclick: go2 }, 'Save')), { focus: inp });
+    el('button', { class: 'btn primary block', style: 'margin-top:20px', onclick: go2 }, 'Save'),
+    isNum(value) && onClear ? el('button', { class: 'btn ghost danger block', style: 'margin-top:8px', onclick: () => onClear(dt.get()) }, svg('trash'), `Remove ${title.toLowerCase()}`) : ''), { focus: inp });
 }
 function weightSheet(date = today()) {
   const cur = num(S.days.get(date)?.weight), last = latestWeight(addDays(date, -1));
   numberSheet({ title: 'Bodyweight', sub: last ? `Last weigh-in: ${fmt(last.weight, 1)} kg · ${relDay(last.date)}` : 'Morning, after the bathroom, before eating.', value: cur, placeholder: last ? fmt(last.weight, 1) : '0.0', unit: 'kg', step: '0.05', date,
-    onSave: async (w, d) => { const prev = num(S.days.get(d)?.weight); await saveDay(d, { weight: w }); Sheet.close(); render(); done(`Weight saved · ${fmt(w, 1)} kg`, async () => { await saveDay(d, { weight: prev }); render(); }); } });
+    onSave: async (w, d) => { const prev = num(S.days.get(d)?.weight); await saveDay(d, { weight: w }); Sheet.close(); render(); done(`Weight saved · ${fmt(w, 1)} kg`, async () => { await saveDay(d, { weight: prev }); render(); }); },
+    onClear: async d => { const prev = num(S.days.get(d)?.weight); await saveDay(d, { weight: null }); Sheet.close(); render(); done('Weight removed', async () => { await saveDay(d, { weight: prev }); render(); }); } });
 }
 function stepsSheet(date = today()) {
   const cur = num(S.days.get(date)?.steps), g = goals().steps;
   numberSheet({ title: 'Steps', sub: g ? `Target ${fmt(g)} steps` : 'Copy today’s count from your phone or watch.', value: cur, unit: 'steps', date,
-    onSave: async (v, d) => { const prev = num(S.days.get(d)?.steps); await saveDay(d, { steps: Math.round(v) }); Sheet.close(); render(); done(`Steps saved · ${fmt(v)}`, async () => { await saveDay(d, { steps: prev }); render(); }); } });
+    onSave: async (v, d) => { const prev = num(S.days.get(d)?.steps); await saveDay(d, { steps: Math.round(v) }); Sheet.close(); render(); done(`Steps saved · ${fmt(v)}`, async () => { await saveDay(d, { steps: prev }); render(); }); },
+    onClear: async d => { const prev = num(S.days.get(d)?.steps); await saveDay(d, { steps: null }); Sheet.close(); render(); done('Steps removed', async () => { await saveDay(d, { steps: prev }); render(); }); } });
 }
 function cardioSheet(date = today()) {
   const day = S.days.get(date) || {};
@@ -1471,10 +1475,13 @@ function cardioSheet(date = today()) {
       el('div', { class: 'unitin' }, minIn, el('span', {}, 'min')), el('div', { class: 'unitin' }, distIn, el('span', {}, 'km')))),
     dt.node,
     el('button', { class: 'btn primary block', style: 'margin-top:20px', onclick: async () => {
-      const m = num(minIn.value); if (!isNum(m)) { minIn.focus(); return; }
+      const m = num(minIn.value); if (!isNum(m) || m <= 0) { minIn.focus(); return; }
       const d = dt.get(), old = S.days.get(d) || {}, prev = { cardioMin: num(old.cardioMin), cardioType: old.cardioType || '', distance: num(old.distance) };
       await saveDay(d, { cardioMin: m, cardioType: type || '', distance: num(distIn.value) }); Sheet.close(); render();
-      done(`Cardio saved · ${fmt(m)} min ${type ? type.toLowerCase() : ''}`, async () => { await saveDay(d, prev); render(); }); } }, 'Save')));
+      done(`Cardio saved · ${fmt(m)} min ${type ? type.toLowerCase() : ''}`, async () => { await saveDay(d, prev); render(); }); } }, 'Save'),
+    isNum(num(day.cardioMin)) ? el('button', { class: 'btn ghost danger block', style: 'margin-top:8px', onclick: async () => {
+      const d = dt.get(), old = S.days.get(d) || {}, prev = { cardioMin: num(old.cardioMin), cardioType: old.cardioType || '', distance: num(old.distance) };
+      await saveDay(d, { cardioMin: null, cardioType: '', distance: null }); Sheet.close(); render(); done('Cardio removed', async () => { await saveDay(d, prev); render(); }); } }, svg('trash'), 'Remove cardio') : ''));
 }
 function photoSheet() {
   let pose = 'front'; const dt = sheetDate(today()), note = el('input', { type: 'text', placeholder: 'Note (lighting, time, pump…)' });
@@ -1603,8 +1610,8 @@ VIEWS.home = v => {
       el('div', { class: 'g2' },
         el('div', {}, el('div', { class: 'lbl' }, 'Sessions'), el('div', { class: 'mid' }, String(thisW?.sessions || 0), G.sessionsWeek ? el('small', {}, `/ ${G.sessionsWeek}`) : ''), G.sessionsWeek ? bar((thisW?.sessions || 0) / G.sessionsWeek, 'var(--c-train)', 1) : el('div', { class: 'xs' }, wDelta('sessions', 0, '', 1))),
         el('div', {}, el('div', { class: 'lbl' }, 'Cardio'), el('div', { class: 'mid' }, fmt(thisW?.cardioMin || 0), el('small', {}, G.cardioWeek ? `/ ${fmt(G.cardioWeek)} min` : 'min')), G.cardioWeek ? bar((thisW?.cardioMin || 0) / G.cardioWeek, 'var(--c-cardio)', 1) : el('div', { class: 'xs' }, wDelta('cardioMin', 0, 'min', 1))),
-        el('div', {}, el('div', { class: 'lbl' }, 'Avg steps'), el('div', { class: 'mid' }, fmt(thisW?.steps)), el('div', { class: 'xs' }, wDelta('steps', 0, '', 1))),
-        el('div', {}, el('div', { class: 'lbl' }, 'Avg sleep'), el('div', { class: 'mid' }, fmt(thisW?.sleep, 1), el('small', {}, 'h')), el('div', { class: 'xs' }, wDelta('sleep', 1, 'h', 1))))));
+        el('div', {}, el('div', { class: 'lbl' }, 'Avg steps'), el('div', { class: 'mid' }, fmt(thisW?.steps)), el('div', { class: 'xs' }, wDelta('steps', 0, '', 1), el('span', { class: 'faint' }, ` · ${thisW?.stepsN || 0} days`))),
+        el('div', {}, el('div', { class: 'lbl' }, 'Avg sleep'), el('div', { class: 'mid' }, fmt(thisW?.sleep, 1), el('small', {}, 'h')), el('div', { class: 'xs' }, wDelta('sleep', 1, 'h', 1), el('span', { class: 'faint' }, ` · ${thisW?.sleepN || 0} nights`))))));
 
   // recent training
   const lastTr = [...d.setsByDate.keys()].filter(x => x <= t).sort().pop();
@@ -1865,7 +1872,7 @@ VIEWS.progress = (v, sub) => {
   v.append(dis('Recovery', `Avg ${fmt(R.sleep, 1)} h sleep · ${nd(R.sleepN)}`, () => chartCard('Sleep', { xDomain: xd, zero: true, unit: 'h', series: [{ name: 'Sleep', color: '--c-sleep', points: pts(rows, 'sleep'), dots: rows.length < 60, digits: 1, unit: 'h', maxGap: 3 }] })));
   const wk = d.weekly.filter(w => w.end >= from && isNum(w.weight));
   v.append(dis('Weekly average bodyweight', `${wk.length} weeks`, () => chartCard('Weekly average', { unit: 'kg', xLabel: x => `Week of ${fmtDate(fromDn(x))}`, series: [{ name: 'Weekly avg', color: '--c-weight', points: wk.map(w => ({ x: dn(w.start), y: w.weight })), dots: true, digits: 2, unit: 'kg' }] })));
-  v.append(el('p', { class: 'xs faint', style: 'margin:4px 2px' }, 'Averages use only days with a recorded value; missing days are never counted as zero. Tap or drag across a chart to read exact values.'));
+  v.append(el('p', { class: 'xs faint', style: 'margin:4px 2px' }, 'Averages use only days with a recorded value; empty days (or a 0) are never counted as zero. Tap or drag across a chart to read exact values.'));
 };
 const CMP_METRICS = [['weight', 'Avg bodyweight', 'kg', 2, 0], ['steps', 'Avg steps', '', 0, 1], ['cardioMin', 'Total cardio', 'min', 0, 1], ['sessions', 'Training sessions', '', 0, 1], ['sleep', 'Avg sleep', 'h', 1, 1], ['days', 'Days with data', '', 0, 1]];
 const NO_PCT = new Set(['sessions', 'days', 'sleep']);
