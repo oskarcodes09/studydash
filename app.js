@@ -343,6 +343,7 @@
     const scrollY = window.scrollY;
     v.innerHTML = VIEWS[ui.view]();
     v.classList.toggle('home-bg', ui.view === 'home');
+    const entered = lastView !== ui.view;
     if (lastView !== ui.view) { v.classList.remove('enter'); void v.offsetWidth; v.classList.add('enter'); window.scrollTo(0, 0); lastView = ui.view; }
     else window.scrollTo(0, scrollY);
     $('#viewTitle').textContent = TITLES[ui.view];
@@ -350,6 +351,7 @@
     document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('active', b.dataset.view === navView));
     renderStatus(); renderBanner();
     maybeAutoPrompt();
+    if (ui.view === 'calendar' && (ui.calJump || entered)) { ui.calJump = false; requestAnimationFrame(() => { const t = document.querySelector('#view .group-h.today, #view .month .day.today'); if (t) window.scrollTo(0, Math.max(0, t.getBoundingClientRect().top + window.scrollY - ($('.topbar')?.offsetHeight || 60) - 56)); }); }
     if (sheetRefresh) sheetRefresh();
   }
   function renderStatus() {
@@ -453,16 +455,6 @@
       <div class="hello-t">${greet}${state.settings.name ? ', ' + esc(state.settings.name) : ''}.</div>
       <div class="hello-s">${today.study ? `<b>${H1(today.study)}h</b> studied` : 'No study logged yet'} · <b>${tt.done}/${tt.total}</b> tasks today${g.today ? ` · <span class="acc">+${g.today} energy</span>` : ''}</div>
       ${cur || next ? `<div class="ochips">${cur ? evChip(cur, 'NOW · until ' + fmtTime(cur.end) + ' ·') : ''}${next ? evChip(next, fmtTime(next.start) + ' (in ' + inMin(next.start - now) + ') ·') : ''}</div>` : ''}</div>`;
-
-    // B · progression
-    const ms = C.milestones(state, now), nextMs = ms.filter(m => !m.done).sort((a, b) => b.progress - a.progress)[0], doneMs = ms.filter(m => m.done).length;
-    h += `<div class="card glass hero-sys" data-action="open-system"><div class="sys-head"><div><div class="card-t">YOUR SYSTEM</div><div class="sys-stage big">${esc(g.stage.toUpperCase())}</div></div>
-        <div class="sys-meta"><div><b>${g.energy.toLocaleString()}</b><span>ENERGY</span></div><div><b>${g.activeDays}</b><span>ACTIVE DAYS</span></div><div><b>${doneMs}/${ms.length}</b><span>MILESTONES</span></div></div></div>
-      <div class="sys-canvas">${systemSvg({ w: 340, h: 210 })}</div>
-      <div class="stagebar"><div class="row between small"><span>${esc(g.stage.toUpperCase())}</span><span class="faint">${g.next ? (g.next.at - g.energy).toLocaleString() + ' TO ' + esc(g.next.name.toUpperCase()) : 'FINAL STAGE'}</span></div>
-        <div class="stagetrack">${C.STAGE_E.map((x, i) => `<i class="${i < g.stageIndex ? 'past' : i === g.stageIndex ? 'cur' : ''}" style="${i === g.stageIndex ? `--p:${(g.progress * 100).toFixed(1)}%` : ''}"></i>`).join('')}</div></div>
-      ${nextMs ? `<div class="nextms"><span class="faint">NEXT MILESTONE</span><span class="grow">${esc(nextMs.label)}</span><span class="faint">${Math.floor(nextMs.value * 10) / 10}/${nextMs.goal}</span></div><div class="progress thin2"><span style="width:${(nextMs.progress * 100).toFixed(1)}%"></span></div>` : ''}
-    </div>`;
 
     // C · overview
     const prevToday = C.dayStats(state, C.addDays(now, -7), null, now);
@@ -848,8 +840,7 @@
     const g = C.growth(state), W = opts.w || 340, Hh = opts.h || 230, cx = W / 2, cy = Hh / 2, small = !!opts.small;
     const catIds = [...new Set(cats().map(c => c.id).filter(id => g.byCat[id] || C.liveHabits(state, { all: true }).some(h => h.category === id)))];
     const R = rng(7);
-    let s = `<svg class="system ${small ? 'small' : ''}" viewBox="0 0 ${W} ${Hh}" role="img" aria-label="Your system: ${esc(g.stage)}">`;
-    if (!small) for (let i = 0; i < g.stars; i++) { const x = R() * W, y = R() * Hh, r = R() < .12 ? 1.1 : .55; s += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r}" class="star ${i % 7 === 0 ? 'tw' : ''}" style="animation-delay:${(R() * 6).toFixed(1)}s"/>`; }
+    let s = `<svg class="system ${small ? 'small' : ''}" viewBox="0 0 ${W} ${Hh}" role="img" aria-label="Your orbit: ${esc(g.stage)}">`;
     const coreR = 6 + Math.min(16, Math.sqrt(g.energy) / 6);
     s += `<defs><radialGradient id="coreG"><stop offset="0" stop-color="#fff7e0"/><stop offset=".55" stop-color="#ffab00"/><stop offset="1" stop-color="#ffab00" stop-opacity="0"/></radialGradient></defs>`;
     s += `<circle cx="${cx}" cy="${cy}" r="${coreR * 2.4}" fill="url(#coreG)" opacity=".35" class="corona"/><circle cx="${cx}" cy="${cy}" r="${coreR}" fill="url(#coreG)"/>`;
@@ -898,9 +889,9 @@
     const g = C.growth(state), all = C.liveHabits(state, { all: true });
     const active = all.filter(h => h.status === 'active'), paused = all.filter(h => h.status === 'paused'), archived = all.filter(h => h.status === 'archived');
     const today = todaysHabits(), doneN = today.filter(x => C.habitLog(state, x.h.id, todayKey())).length;
-    let h = `<div class="card syscard" data-action="open-system"><div class="card-h"><div class="card-t">YOUR SYSTEM</div><span class="faint small">${g.energy.toLocaleString()} ENERGY</span></div>
+    let h = `<div class="card syscard" data-action="open-system"><div class="card-h"><div class="card-t">ORBIT</div><span class="faint small">${g.energy.toLocaleString()} ENERGY</span></div>
       ${systemSvg()}
-      <div class="row between" style="margin-top:6px"><div><div class="sys-stage">${esc(g.stage.toUpperCase())}</div><div class="small faint">${g.next ? `${(g.next.at - g.energy).toLocaleString()} energy to ${esc(g.next.name.toUpperCase())}` : 'FULLY FORMED'}</div></div><span class="small faint">DETAILS ›</span></div></div>`;
+      <div class="row between" style="margin-top:6px"><div><div class="sys-stage">${esc(g.stage.toUpperCase())}</div><div class="small faint">${g.next ? `${(g.next.at - g.energy).toLocaleString()} energy to ${esc(g.next.name.toUpperCase())}` : 'MAX LEVEL'}</div></div><span class="small faint">DETAILS ›</span></div></div>`;
     if (!all.length) {
       h += `<div class="card"><div class="card-t" style="margin-bottom:6px">START SMALL</div><div class="small muted" style="line-height:1.6">Pick <b>one</b> habit that's almost too easy. Tie it to something you already do every day ("after I make coffee…"). Each time you do it, your system grows. Missed days never take anything away.</div><div class="btns"><button class="btn primary" data-action="new-habit">${ICON.plus} FIRST HABIT</button></div></div>`;
       return h + `<button class="fab" data-action="new-habit" aria-label="New habit">${ICON.plus}</button>`;
@@ -908,6 +899,7 @@
     h += readinessCard();
     h += `<div class="section-t">TODAY <span class="faint">${doneN}/${today.length}</span></div>`;
     h += today.length ? `<div class="list">${today.map(x => habitRow(x.h, { stacked: x.stacked })).join('')}</div>${today.length && doneN === today.length ? '<div class="allset">ALL SET FOR TODAY.</div>' : ''}` : `<div class="card empty-line">NOTHING SCHEDULED TODAY</div>`;
+    h += activityCard(all);
     const later = active.filter(x => !today.some(t => t.h.id === x.id));
     if (later.length) h += `<div class="section-t">NOT TODAY</div><div class="list">${later.map(x => `<div class="item dim" data-action="open-habit" data-id="${esc(x.id)}"><span class="bar" style="background:${esc(catColor(x.category))}"></span><div class="grow"><div class="title">${esc(x.name)}</div><div class="sub">${FREQ_LABEL(x)}${x.type === 'weekly' ? ' · TARGET MET THIS WEEK' : ''}</div></div></div>`).join('')}</div>`;
     const sec = (key, label, list) => list.length ? `<div class="section-t" data-action="toggle-hsec" data-s="${key}" style="cursor:pointer">${label} (${list.length}) ${ui.hOpen?.[key] ? '▾' : '▸'}</div>${ui.hOpen?.[key] ? `<div class="list">${list.map(x => `<div class="item dim" data-action="open-habit" data-id="${esc(x.id)}"><span class="bar" style="background:${esc(catColor(x.category))}"></span><div class="grow"><div class="title">${esc(x.name)}</div><div class="sub">${C.habitLogs(state, x.id).length} TIMES DONE</div></div></div>`).join('')}</div>` : ''}` : '';
@@ -1201,18 +1193,49 @@
       <label class="f"><span>Environment: what will you prepare / remove?</span><input type="text" name="env" maxlength="100" value="${esc(h ? h.env || '' : '')}" placeholder="Book on my pillow, phone in the other room"></label>
       <button class="btn primary block" type="submit">${id ? 'Save' : 'Create habit'}</button></form>`);
   }
-  function habitGrid(h) {
-    // 12 weeks, columns = weeks, rows = weekdays (Mon..Sun); past 7 days are tappable to correct the log
-    const today = C.startOfDay(T()), start = C.addDays(ws(today), -77), wso = state.settings.weekStartsOn;
+  /** GitHub / LeetCode-style year grid. cell(x) → { cls, attrs } for each past day. Starts scrolled to the current week. */
+  const WD = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
+  function heatmapHtml(cols, color, cell) {
+    const wso = state.settings.weekStartsOn || 0, today = todayKey();
+    const days = [0, 1, 2, 3, 4, 5, 6].map(r => `<span>${r % 2 === 0 && r < 6 ? WD[(wso + r) % 7] : ''}</span>`).join('');
+    let months = '', prevM = -1;
+    cols.forEach((c, i) => { const m = new Date(c[0].t).getMonth(); months += `<span>${m !== prevM && i < cols.length - 1 ? new Date(c[0].t).toLocaleDateString('en', { month: 'short' }).toUpperCase() : ''}</span>`; prevM = m; });
     let cells = '';
-    for (let w = 0; w < 12; w++) for (let d = 0; d < 7; d++) {
-      const t = C.addDays(start, w * 7 + d), k = C.dayKey(t), log = C.habitLog(state, h.id, k);
-      if (t > today) { cells += `<i class="gc future"></i>`; continue; }
-      const sched = h.type === 'daily' || (h.type === 'weekdays' && (h.days || []).includes(new Date(t).getDay()));
-      const editable = today - t < 7 * C.DAY && t >= C.habitStartDay(h);
-      cells += `<i class="gc ${log ? (log.tiny ? 'tiny' : 'on') : sched && t >= C.habitStartDay(h) ? 'sched' : ''} ${editable ? 'ed' : ''} ${t === today ? 'today' : ''}" ${editable ? `data-action="habit-day" data-id="${esc(h.id)}" data-k="${k}"` : ''} title="${k}"></i>`;
+    for (const c of cols) for (const x of c) {
+      if (x.future) { cells += '<i class="hc fut"></i>'; continue; }
+      const o = cell(x); cells += `<i class="hc ${o.cls || ''}${x.k === today ? ' now' : ''}" ${o.attrs || ''}></i>`;
     }
-    return `<div class="hgrid" style="--hc:${esc(catColor(h.category))}">${cells}</div><div class="legend"><span><i class="gc on"></i>DONE</span><span><i class="gc tiny"></i>MIN</span><span><i class="gc sched"></i>OPEN DAY</span><span class="faint">TAP LAST 7 DAYS TO CORRECT</span></div>`;
+    return `<div class="hm" style="--hc:${esc(color)};--n:${cols.length}"><div class="hm-days">${days}</div><div class="hm-scroll"><div class="hm-in"><div class="hm-months">${months}</div><div class="hm-grid">${cells}</div></div></div></div>`;
+  }
+  const hmScale = '<span class="hm-scale">LESS <i class="hc l0"></i><i class="hc l1"></i><i class="hc l2"></i><i class="hc l3"></i><i class="hc l4"></i> MORE</span>';
+  function activityCard(all) {
+    const f = ui.hmFilter && all.some(x => x.id === ui.hmFilter) ? all.filter(x => x.id === ui.hmFilter) : all;
+    const one = f.length === 1 && ui.hmFilter ? f[0] : null, color = one ? catColor(one.category) : 'var(--up)';
+    const cols = C.habitHeatmap(state, f, T(), 53, state.settings.weekStartsOn), st = C.habitStreaks(state, f, T());
+    const name = id => esc(hab(id)?.name || '');
+    const grid = heatmapHtml(cols, color, x => {
+      const when = new Date(x.t).toLocaleDateString('en', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+      const info = one ? `${when} · ${x.done ? (C.habitLog(state, one.id, x.k)?.tiny ? 'done (minimum)' : 'done') : x.of ? 'not done' : 'rest day'}`
+        : `${when} · ${x.done}/${x.of || x.done} habits${x.ids.length ? ': ' + x.ids.map(name).join(', ') : ''}`;
+      return { cls: 'l' + x.level, attrs: `data-action="hm-cell" data-info="${esc(info)}"` };
+    });
+    const sel = `<select class="hm-filter" data-action="hm-filter" aria-label="Show habit"><option value="">ALL HABITS</option>${all.map(x => `<option value="${esc(x.id)}" ${ui.hmFilter === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>`;
+    return `<div class="section-t">ACTIVITY</div><div class="card hmcard">
+      <div class="row between" style="gap:8px;align-items:flex-start"><div><span class="hm-big">${st.yearTotal}</span><div class="small faint">COMPLETIONS IN THE PAST YEAR</div></div>${all.length > 1 ? sel : ''}</div>
+      <div class="hm-stats"><div><div class="stat-l">CURRENT STREAK</div><div class="hm-sv">${st.current}<small> ${st.current === 1 ? 'DAY' : 'DAYS'}</small></div></div><div><div class="stat-l">MAX STREAK</div><div class="hm-sv">${st.max}<small> DAYS</small></div></div><div><div class="stat-l">ACTIVE DAYS</div><div class="hm-sv">${st.activeDays}</div></div></div>
+      ${grid}
+      <div class="hm-foot"><span id="hmInfo" class="faint">TAP A DAY</span>${hmScale}</div></div>`;
+  }
+  function habitGrid(h) {
+    // full year for one habit; the past 7 days stay tappable to correct the log
+    const today = C.startOfDay(T()), cols = C.habitHeatmap(state, [h], T(), 53, state.settings.weekStartsOn), st = C.habitStreaks(state, [h], T());
+    const grid = heatmapHtml(cols, catColor(h.category), x => {
+      const log = C.habitLog(state, h.id, x.k), editable = today - x.t < 7 * C.DAY && x.t >= C.habitStartDay(h);
+      const sched = h.type === 'daily' || (h.type === 'weekdays' && (h.days || []).includes(new Date(x.t).getDay()));
+      return { cls: (log ? (log.tiny ? 'l2' : 'l4') : 'l0') + (!log && sched && x.t >= C.habitStartDay(h) && h.status === 'active' ? ' sched' : '') + (editable ? ' ed' : ''), attrs: editable ? `data-action="habit-day" data-id="${esc(h.id)}" data-k="${x.k}" title="${x.k}"` : `title="${x.k}"` };
+    });
+    return `<div class="hm-stats" style="margin:0 0 10px"><div><div class="stat-l">CURRENT STREAK</div><div class="hm-sv">${st.current}<small> DAYS</small></div></div><div><div class="stat-l">MAX STREAK</div><div class="hm-sv">${st.max}<small> DAYS</small></div></div><div><div class="stat-l">PAST YEAR</div><div class="hm-sv">${st.yearTotal}<small> ×</small></div></div></div>
+      ${grid}<div class="legend"><span><i class="hc l4"></i>DONE</span><span><i class="hc l2"></i>MIN</span><span><i class="hc l0 sched"></i>OPEN DAY</span><span class="faint">TAP LAST 7 DAYS TO CORRECT</span></div>`;
   }
   function openHabit(id) {
     openSheet(() => {
@@ -1227,7 +1250,7 @@
           <div class="btns"><button class="btn sm ghost" data-action="habit-levelup-later" data-id="${esc(h.id)}">NOT NOW</button></div></div>` : ''}
         <div class="stats" style="margin-top:12px"><div class="card"><div class="stat-l">TIMES DONE</div><div class="stat-v">${total}</div><div class="stat-s">ALL TIME · NEVER RESETS</div></div>
           <div class="card"><div class="stat-l">LAST 4 WEEKS</div><div class="stat-v">${c.pct == null ? '—' : c.done}<small>${c.pct == null ? '' : '/' + c.of}</small></div><div class="stat-s">${c.pct == null ? 'JUST STARTED' : Math.round(c.pct * 100) + '% OF OPEN DAYS'}</div></div></div>
-        ${h.type !== 'once' ? `<h3>12 WEEKS</h3>${habitGrid(h)}` : ''}
+        ${h.type !== 'once' ? `<h3>PAST YEAR</h3>${habitGrid(h)}` : ''}
         ${formationBlock(h)}
         <h3>PLAN</h3><div class="plan">
           <div><span class="faint">WHEN</span>${plan ? esc(plan) : '<span class="faint">not set</span>'}</div>
@@ -1245,13 +1268,13 @@
       const g = C.growth(state);
       const rows = cats().map(c => { const x = g.byCat[c.id]; const n = x ? x.energy : 0;
         return `<tr><td>${tag(c.id)}</td><td class="r b">${n.toLocaleString()}</td><td class="r">${x ? x.moons : 0}</td><td class="r faint">${x && x.nextMoon ? (x.nextMoon - n).toLocaleString() + ' → MOON' : n ? 'ALL MOONS' : 'SEED'}</td></tr>`; }).join('');
-      return `<h2>Your system</h2>
+      return `<h2>Your orbit</h2>
         <div class="syscard big">${systemSvg({ w: 340, h: 260 })}</div>
         <div class="sys-stage" style="margin-top:6px">${esc(g.stage.toUpperCase())}</div>
         <div class="small faint">${g.energy.toLocaleString()} ENERGY · ${g.activeDays} ACTIVE DAYS${g.next ? ` · ${(g.next.at - g.energy).toLocaleString()} TO ${esc(g.next.name.toUpperCase())}` : ''}</div>
         <div class="card ledger" style="margin-top:12px"><table><thead><tr><th>PLANET</th><th class="r">ENERGY</th><th class="r">MOONS</th><th class="r">NEXT</th></tr></thead><tbody>${rows}</tbody></table></div>
         <h3>HOW IT GROWS</h3>
-        <div class="small muted" style="line-height:1.7">Your system grows only from real work: <b>1 energy per tracked focused minute</b> (study or task time), <b>20 per completed task</b> (+5 per step, max 6 tasks a day), and <b>10 per habit</b> (6 for the minimum version). Calendar plans don't count — only what you actually did.<br>The star is you and brightens with total energy. Each category is a planet; moons appear at ${C.MOON_E.map(x => x / 60 + 'h').join(', ')} of energy. Every active day adds a star to the sky. Nothing ever shrinks: a missed day pauses growth, it never undoes it.<br>Stages: ${C.STAGE_E.map(x => x[1]).join(' → ')}.</div>`;
+        <div class="small muted" style="line-height:1.7">Your orbit grows only from real work: <b>1 energy per tracked focused minute</b> (study or task time), <b>20 per completed task</b> (+5 per step, max 6 tasks a day), and <b>10 per habit</b> (6 for the minimum version). Calendar plans don't count — only what you actually did.<br>The centre is you and grows with total energy. Each category is a planet in orbit; moons appear at ${C.MOON_E.map(x => x / 60 + 'h').join(', ')} of energy. Nothing ever shrinks: a missed day pauses growth, it never undoes it.<br>Levels 1–${C.STAGE_E.length}, at ${C.STAGE_E.map(x => x[0].toLocaleString()).join(' · ')} energy.</div>`;
     });
   }
   function pulseSystem() { setTimeout(() => document.querySelectorAll('.system .corona').forEach(c => { c.classList.remove('pulse'); void c.getBBox(); c.classList.add('pulse'); }), 30); }
@@ -1262,7 +1285,7 @@
       if (row) { row.classList.remove('pop'); void row.offsetWidth; row.classList.add('pop'); const f = document.createElement('span'); f.className = 'ptsfloat'; f.textContent = '+' + pts; row.appendChild(f); setTimeout(() => f.remove(), 1100); }
       document.querySelectorAll('.system .corona').forEach(c => { c.classList.remove('pulse'); void c.getBBox(); c.classList.add('pulse'); });
     }, 20);
-    toast(identity ? `✓ +${pts} · a vote for: I am ${identity}` : `✓ +${pts} · your system grows`);
+    toast(identity ? `✓ +${pts} · a vote for: I am ${identity}` : `✓ +${pts} · your orbit grows`);
   }
 
   /* ----- Habit formation: curve, self-check popup, formed popup, readiness ----- */
@@ -1489,8 +1512,8 @@
       case 'sync-now': runSync({ calendar: true, force: true, manual: true }); break;
       case 'set-target': openSettings(); break;
 
-      case 'cal-mode': ui.calMode = d.mode; render(); break;
-      case 'cal-today': ui.calDate = T(); render(); break;
+      case 'cal-mode': ui.calMode = d.mode; ui.calJump = true; render(); break;
+      case 'cal-today': ui.calDate = T(); ui.calJump = true; render(); break;
       case 'cal-nav': {
         const n = +d.dir, dt = new Date(ui.calDate);
         if (ui.calMode === 'day') dt.setDate(dt.getDate() + n); else if (ui.calMode === 'week') dt.setDate(dt.getDate() + 7 * n); else { dt.setDate(1); dt.setMonth(dt.getMonth() + n); }
@@ -1605,6 +1628,7 @@
       case 'open-habit': openHabit(d.id); break;
       case 'open-system': openSystem(); break;
       case 'toggle-hsec': ui.hOpen[d.s] = !ui.hOpen[d.s]; render(); break;
+      case 'hm-cell': { const i = $('#hmInfo'); if (i) { i.textContent = d.info; i.classList.remove('faint'); } document.querySelectorAll('.hc.sel').forEach(x => x.classList.remove('sel')); el.classList.add('sel'); break; }
       case 'habit-check': {
         const h = hab(d.id); if (!h) break;
         const k = todayKey(), key = h.id + '|' + k, cur = C.habitLog(state, h.id, k);
@@ -1623,7 +1647,7 @@
         break;
       }
       case 'habit-status': commit(() => putRec('habits', Object.assign({}, hab(d.id), { status: d.s }))); toast(d.s === 'active' ? 'Resumed' : d.s === 'paused' ? 'Paused — progress kept' : 'Archived — progress kept'); break;
-      case 'habit-delete': if (confirm('Delete this habit and its history? Its contribution to your system disappears. (Archive keeps it.)')) { commit(() => putRec('habits', Object.assign({}, hab(d.id), { deleted: true }))); closeSheet(); } break;
+      case 'habit-delete': if (confirm('Delete this habit and its history? Its contribution to your orbit disappears. (Archive keeps it.)')) { commit(() => putRec('habits', Object.assign({}, hab(d.id), { deleted: true }))); closeSheet(); } break;
       case 'habit-levelup-later': commit(() => putRec('habits', Object.assign({}, hab(d.id), { levelUpDismissedAt: T() }))); break;
       case 'freq-type': {
         const f = el.closest('form'); f.type.value = d.t;
@@ -1688,6 +1712,7 @@
     if (!a) return;
     switch (a) {
       case 'toggle-all-events': ui.showAllEvents = el.checked; render(); break;
+      case 'hm-filter': ui.hmFilter = el.value || null; render(); break;
       case 'block-complete-switch':
         if (el.checked) { el.checked = false; completeBlockFlow(d.key); }
         else commit(() => setMeta(d.key, { completed: false, completedAt: 0 }));
