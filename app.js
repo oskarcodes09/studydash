@@ -343,6 +343,7 @@
     const scrollY = window.scrollY;
     v.innerHTML = VIEWS[ui.view]();
     v.classList.toggle('home-bg', ui.view === 'home');
+    const entered = lastView !== ui.view;
     if (lastView !== ui.view) { v.classList.remove('enter'); void v.offsetWidth; v.classList.add('enter'); window.scrollTo(0, 0); lastView = ui.view; }
     else window.scrollTo(0, scrollY);
     $('#viewTitle').textContent = TITLES[ui.view];
@@ -350,6 +351,7 @@
     document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('active', b.dataset.view === navView));
     renderStatus(); renderBanner();
     maybeAutoPrompt();
+    if (ui.view === 'calendar' && (ui.calJump || entered)) { ui.calJump = false; requestAnimationFrame(() => { const t = document.querySelector('#view .group-h.today, #view .month .day.today'); if (t) window.scrollTo(0, Math.max(0, t.getBoundingClientRect().top + window.scrollY - ($('.topbar')?.offsetHeight || 60) - 56)); }); }
     if (sheetRefresh) sheetRefresh();
   }
   function renderStatus() {
@@ -453,16 +455,6 @@
       <div class="hello-t">${greet}${state.settings.name ? ', ' + esc(state.settings.name) : ''}.</div>
       <div class="hello-s">${today.study ? `<b>${H1(today.study)}h</b> studied` : 'No study logged yet'} · <b>${tt.done}/${tt.total}</b> tasks today${g.today ? ` · <span class="acc">+${g.today} energy</span>` : ''}</div>
       ${cur || next ? `<div class="ochips">${cur ? evChip(cur, 'NOW · until ' + fmtTime(cur.end) + ' ·') : ''}${next ? evChip(next, fmtTime(next.start) + ' (in ' + inMin(next.start - now) + ') ·') : ''}</div>` : ''}</div>`;
-
-    // B · progression
-    const ms = C.milestones(state, now), nextMs = ms.filter(m => !m.done).sort((a, b) => b.progress - a.progress)[0], doneMs = ms.filter(m => m.done).length;
-    h += `<div class="card glass hero-sys" data-action="open-system"><div class="sys-head"><div><div class="card-t">YOUR SYSTEM</div><div class="sys-stage big">${esc(g.stage.toUpperCase())}</div></div>
-        <div class="sys-meta"><div><b>${g.energy.toLocaleString()}</b><span>ENERGY</span></div><div><b>${g.activeDays}</b><span>ACTIVE DAYS</span></div><div><b>${doneMs}/${ms.length}</b><span>MILESTONES</span></div></div></div>
-      <div class="sys-canvas">${systemSvg({ w: 340, h: 210 })}</div>
-      <div class="stagebar"><div class="row between small"><span>${esc(g.stage.toUpperCase())}</span><span class="faint">${g.next ? (g.next.at - g.energy).toLocaleString() + ' TO ' + esc(g.next.name.toUpperCase()) : 'FINAL STAGE'}</span></div>
-        <div class="stagetrack">${C.STAGE_E.map((x, i) => `<i class="${i < g.stageIndex ? 'past' : i === g.stageIndex ? 'cur' : ''}" style="${i === g.stageIndex ? `--p:${(g.progress * 100).toFixed(1)}%` : ''}"></i>`).join('')}</div></div>
-      ${nextMs ? `<div class="nextms"><span class="faint">NEXT MILESTONE</span><span class="grow">${esc(nextMs.label)}</span><span class="faint">${Math.floor(nextMs.value * 10) / 10}/${nextMs.goal}</span></div><div class="progress thin2"><span style="width:${(nextMs.progress * 100).toFixed(1)}%"></span></div>` : ''}
-    </div>`;
 
     // C · overview
     const prevToday = C.dayStats(state, C.addDays(now, -7), null, now);
@@ -848,8 +840,7 @@
     const g = C.growth(state), W = opts.w || 340, Hh = opts.h || 230, cx = W / 2, cy = Hh / 2, small = !!opts.small;
     const catIds = [...new Set(cats().map(c => c.id).filter(id => g.byCat[id] || C.liveHabits(state, { all: true }).some(h => h.category === id)))];
     const R = rng(7);
-    let s = `<svg class="system ${small ? 'small' : ''}" viewBox="0 0 ${W} ${Hh}" role="img" aria-label="Your system: ${esc(g.stage)}">`;
-    if (!small) for (let i = 0; i < g.stars; i++) { const x = R() * W, y = R() * Hh, r = R() < .12 ? 1.1 : .55; s += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r}" class="star ${i % 7 === 0 ? 'tw' : ''}" style="animation-delay:${(R() * 6).toFixed(1)}s"/>`; }
+    let s = `<svg class="system ${small ? 'small' : ''}" viewBox="0 0 ${W} ${Hh}" role="img" aria-label="Your orbit: ${esc(g.stage)}">`;
     const coreR = 6 + Math.min(16, Math.sqrt(g.energy) / 6);
     s += `<defs><radialGradient id="coreG"><stop offset="0" stop-color="#fff7e0"/><stop offset=".55" stop-color="#ffab00"/><stop offset="1" stop-color="#ffab00" stop-opacity="0"/></radialGradient></defs>`;
     s += `<circle cx="${cx}" cy="${cy}" r="${coreR * 2.4}" fill="url(#coreG)" opacity=".35" class="corona"/><circle cx="${cx}" cy="${cy}" r="${coreR}" fill="url(#coreG)"/>`;
@@ -898,9 +889,9 @@
     const g = C.growth(state), all = C.liveHabits(state, { all: true });
     const active = all.filter(h => h.status === 'active'), paused = all.filter(h => h.status === 'paused'), archived = all.filter(h => h.status === 'archived');
     const today = todaysHabits(), doneN = today.filter(x => C.habitLog(state, x.h.id, todayKey())).length;
-    let h = `<div class="card syscard" data-action="open-system"><div class="card-h"><div class="card-t">YOUR SYSTEM</div><span class="faint small">${g.energy.toLocaleString()} ENERGY</span></div>
+    let h = `<div class="card syscard" data-action="open-system"><div class="card-h"><div class="card-t">ORBIT</div><span class="faint small">${g.energy.toLocaleString()} ENERGY</span></div>
       ${systemSvg()}
-      <div class="row between" style="margin-top:6px"><div><div class="sys-stage">${esc(g.stage.toUpperCase())}</div><div class="small faint">${g.next ? `${(g.next.at - g.energy).toLocaleString()} energy to ${esc(g.next.name.toUpperCase())}` : 'FULLY FORMED'}</div></div><span class="small faint">DETAILS ›</span></div></div>`;
+      <div class="row between" style="margin-top:6px"><div><div class="sys-stage">${esc(g.stage.toUpperCase())}</div><div class="small faint">${g.next ? `${(g.next.at - g.energy).toLocaleString()} energy to ${esc(g.next.name.toUpperCase())}` : 'MAX LEVEL'}</div></div><span class="small faint">DETAILS ›</span></div></div>`;
     if (!all.length) {
       h += `<div class="card"><div class="card-t" style="margin-bottom:6px">START SMALL</div><div class="small muted" style="line-height:1.6">Pick <b>one</b> habit that's almost too easy. Tie it to something you already do every day ("after I make coffee…"). Each time you do it, your system grows. Missed days never take anything away.</div><div class="btns"><button class="btn primary" data-action="new-habit">${ICON.plus} FIRST HABIT</button></div></div>`;
       return h + `<button class="fab" data-action="new-habit" aria-label="New habit">${ICON.plus}</button>`;
@@ -1277,13 +1268,13 @@
       const g = C.growth(state);
       const rows = cats().map(c => { const x = g.byCat[c.id]; const n = x ? x.energy : 0;
         return `<tr><td>${tag(c.id)}</td><td class="r b">${n.toLocaleString()}</td><td class="r">${x ? x.moons : 0}</td><td class="r faint">${x && x.nextMoon ? (x.nextMoon - n).toLocaleString() + ' → MOON' : n ? 'ALL MOONS' : 'SEED'}</td></tr>`; }).join('');
-      return `<h2>Your system</h2>
+      return `<h2>Your orbit</h2>
         <div class="syscard big">${systemSvg({ w: 340, h: 260 })}</div>
         <div class="sys-stage" style="margin-top:6px">${esc(g.stage.toUpperCase())}</div>
         <div class="small faint">${g.energy.toLocaleString()} ENERGY · ${g.activeDays} ACTIVE DAYS${g.next ? ` · ${(g.next.at - g.energy).toLocaleString()} TO ${esc(g.next.name.toUpperCase())}` : ''}</div>
         <div class="card ledger" style="margin-top:12px"><table><thead><tr><th>PLANET</th><th class="r">ENERGY</th><th class="r">MOONS</th><th class="r">NEXT</th></tr></thead><tbody>${rows}</tbody></table></div>
         <h3>HOW IT GROWS</h3>
-        <div class="small muted" style="line-height:1.7">Your system grows only from real work: <b>1 energy per tracked focused minute</b> (study or task time), <b>20 per completed task</b> (+5 per step, max 6 tasks a day), and <b>10 per habit</b> (6 for the minimum version). Calendar plans don't count — only what you actually did.<br>The star is you and brightens with total energy. Each category is a planet; moons appear at ${C.MOON_E.map(x => x / 60 + 'h').join(', ')} of energy. Every active day adds a star to the sky. Nothing ever shrinks: a missed day pauses growth, it never undoes it.<br>Stages: ${C.STAGE_E.map(x => x[1]).join(' → ')}.</div>`;
+        <div class="small muted" style="line-height:1.7">Your orbit grows only from real work: <b>1 energy per tracked focused minute</b> (study or task time), <b>20 per completed task</b> (+5 per step, max 6 tasks a day), and <b>10 per habit</b> (6 for the minimum version). Calendar plans don't count — only what you actually did.<br>The centre is you and grows with total energy. Each category is a planet in orbit; moons appear at ${C.MOON_E.map(x => x / 60 + 'h').join(', ')} of energy. Nothing ever shrinks: a missed day pauses growth, it never undoes it.<br>Levels 1–${C.STAGE_E.length}, at ${C.STAGE_E.map(x => x[0].toLocaleString()).join(' · ')} energy.</div>`;
     });
   }
   function pulseSystem() { setTimeout(() => document.querySelectorAll('.system .corona').forEach(c => { c.classList.remove('pulse'); void c.getBBox(); c.classList.add('pulse'); }), 30); }
@@ -1294,7 +1285,7 @@
       if (row) { row.classList.remove('pop'); void row.offsetWidth; row.classList.add('pop'); const f = document.createElement('span'); f.className = 'ptsfloat'; f.textContent = '+' + pts; row.appendChild(f); setTimeout(() => f.remove(), 1100); }
       document.querySelectorAll('.system .corona').forEach(c => { c.classList.remove('pulse'); void c.getBBox(); c.classList.add('pulse'); });
     }, 20);
-    toast(identity ? `✓ +${pts} · a vote for: I am ${identity}` : `✓ +${pts} · your system grows`);
+    toast(identity ? `✓ +${pts} · a vote for: I am ${identity}` : `✓ +${pts} · your orbit grows`);
   }
 
   /* ----- Habit formation: curve, self-check popup, formed popup, readiness ----- */
@@ -1521,8 +1512,8 @@
       case 'sync-now': runSync({ calendar: true, force: true, manual: true }); break;
       case 'set-target': openSettings(); break;
 
-      case 'cal-mode': ui.calMode = d.mode; render(); break;
-      case 'cal-today': ui.calDate = T(); render(); break;
+      case 'cal-mode': ui.calMode = d.mode; ui.calJump = true; render(); break;
+      case 'cal-today': ui.calDate = T(); ui.calJump = true; render(); break;
       case 'cal-nav': {
         const n = +d.dir, dt = new Date(ui.calDate);
         if (ui.calMode === 'day') dt.setDate(dt.getDate() + n); else if (ui.calMode === 'week') dt.setDate(dt.getDate() + 7 * n); else { dt.setDate(1); dt.setMonth(dt.getMonth() + n); }
@@ -1656,7 +1647,7 @@
         break;
       }
       case 'habit-status': commit(() => putRec('habits', Object.assign({}, hab(d.id), { status: d.s }))); toast(d.s === 'active' ? 'Resumed' : d.s === 'paused' ? 'Paused — progress kept' : 'Archived — progress kept'); break;
-      case 'habit-delete': if (confirm('Delete this habit and its history? Its contribution to your system disappears. (Archive keeps it.)')) { commit(() => putRec('habits', Object.assign({}, hab(d.id), { deleted: true }))); closeSheet(); } break;
+      case 'habit-delete': if (confirm('Delete this habit and its history? Its contribution to your orbit disappears. (Archive keeps it.)')) { commit(() => putRec('habits', Object.assign({}, hab(d.id), { deleted: true }))); closeSheet(); } break;
       case 'habit-levelup-later': commit(() => putRec('habits', Object.assign({}, hab(d.id), { levelUpDismissedAt: T() }))); break;
       case 'freq-type': {
         const f = el.closest('form'); f.type.value = d.t;

@@ -410,7 +410,7 @@
   function dayKey(t) { const d = new Date(t); return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()); }
   function fromDayKey(k) { return new Date(k + 'T00:00:00').getTime(); }
   const POINTS = { full: 10, tiny: 6 };   // the minimum version still counts: consistency over perfection
-  const STAGES = [[0, 'Dust'], [5, 'Spark'], [20, 'Protostar'], [60, 'Star'], [150, 'System'], [350, 'Constellation'], [800, 'Galaxy']];
+  const STAGES = [[0, 'Level 1'], [5, 'Level 2'], [20, 'Level 3'], [60, 'Level 4'], [150, 'Level 5'], [350, 'Level 6'], [800, 'Level 7']];
   const MOONS = [10, 30, 75, 150, 300, 600];
 
   function liveHabits(state, opts) {
@@ -538,7 +538,7 @@
      1 energy per tracked focused minute (study + task time), completed tasks 20 (+5 per step, max 4 steps,
      at most 6 tasks per day count), habits 10 (minimum version 6). Nothing decays: missed days pause growth. */
   const ENERGY = { task: 20, step: 5, maxSteps: 4, tasksPerDay: 6 };
-  const STAGE_E = [[0, 'Dust'], [60, 'Spark'], [600, 'Protostar'], [3000, 'Star'], [9000, 'System'], [24000, 'Constellation'], [60000, 'Galaxy']];
+  const STAGE_E = [[0, 'Level 1'], [60, 'Level 2'], [600, 'Level 3'], [3000, 'Level 4'], [9000, 'Level 5'], [24000, 'Level 6'], [60000, 'Level 7']];
   const MOON_E = [300, 1200, 3000, 6000, 12000, 24000];
   function workEvents(state) {
     const ev = [];   // {t, cat, e, kind}

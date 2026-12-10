@@ -272,7 +272,7 @@ test('progression: energy from habits, tasks and tracked minutes; caps; nothing 
   for (let i = 0; i < 9; i++) logOn(s, 'b', C.addDays(D0, -i));
   let g = C.growth(s, D0);
   assert.strictEqual(g.energy, 6 * 6 + 6 * 10 + 9 * 10);
-  assert.strictEqual(g.stage, 'Spark');
+  assert.strictEqual(g.stage, 'Level 2');
   // tracked study minutes count 1:1, calendar plans do not
   s.sessions.x = { id: 'x', subjectId: null, start: D0 - 3 * 3600e3, end: D0 - 3600e3, updatedAt: 1 };       // 120 min study
   s.tasks.t = { id: 't', title: 'Essay', type: 'assignment', updatedAt: 1, steps: [{ id: 1, title: 'a', done: true }, { id: 2, title: 'b', done: true }] };
