@@ -3,7 +3,7 @@
   'use strict';
 
   const DAY = 86400000;
-  const COLLECTIONS = ['subjects', 'calEvents', 'eventMeta', 'tasks', 'sessions', 'exams', 'habits', 'habitLogs', 'inbox'];
+  const COLLECTIONS = ['subjects', 'calEvents', 'eventMeta', 'tasks', 'sessions', 'exams', 'habits', 'habitLogs', 'inbox', 'quits'];
   const PALETTE = ['#818cf8', '#2dd4bf', '#f472b6', '#fbbf24', '#60a5fa', '#a78bfa', '#34d399', '#fb7185', '#f97316', '#22d3ee'];
   const TOPIC_STATUSES = ['not_started', 'in_progress', 'revised', 'needs_revision'];
 
@@ -44,6 +44,7 @@
       habits: {},    // id -> habit definition
       habitLogs: {}, // 'habitId|YYYY-MM-DD' -> completion (deleted:true = unchecked)
       inbox: {},     // id -> someday / personal reminder
+      quits: {},     // id -> things you're quitting: {name, since, goalDays, slips[], longestMs}
       timer: null,   // {subjectId, taskRef, startedAt} or null
       timerUpdatedAt: 0,
       meta: { lastCalendarSync: 0 }
@@ -633,6 +634,21 @@
     return { ready, forming, busy: busy.map(x => x.h), waitDays, max: MAX_FORMING };
   }
 
+  /* ---------- Quitting (simple counters) ---------- */
+  function liveQuits(state) { return Object.values(state.quits || {}).filter(q => !q.deleted).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0)); }
+  function quitStats(q, nowT) {
+    nowT = nowT || Date.now();
+    const elapsed = Math.max(0, nowT - (q.since || nowT)), goalMs = (q.goalDays || 0) * DAY;
+    return { elapsed, days: Math.floor(elapsed / DAY), longest: Math.max(q.longestMs || 0, elapsed), slips: (q.slips || []).length,
+      goalMs, left: goalMs ? Math.max(0, goalMs - elapsed) : null, pct: goalMs ? Math.min(1, elapsed / goalMs) : null, reached: goalMs ? elapsed >= goalMs : false };
+  }
+  /** A slip restarts the counter; the longest stretch is kept. */
+  function quitReset(q, nowT) {
+    nowT = nowT || Date.now();
+    const st = quitStats(q, nowT);
+    return Object.assign({}, q, { since: nowT, longestMs: st.longest, slips: (q.slips || []).concat(nowT) });
+  }
+
   /* ---------- Inbox (someday) ---------- */
   function liveInbox(state, status) {
     return Object.values(state.inbox || {}).filter(i => !i.deleted && (!status || (i.status || 'open') === status));
@@ -721,6 +737,7 @@
     sessionKind, taskCategory, sessionCategory, taskMs, taskTimeById, tasksDoneIn, dayStats, weekStats, monthStats, activeDaySet, ENERGY, STAGE_E, MOON_E, milestones,
     habitStartDay: habitStart, dayKey, fromDayKey, POINTS, STAGES, MOONS, liveHabits, habitLog, habitLogs, habitScheduledOn, weekCount, habitConsistency, levelUpReady, growth,
     habitExpected, habitDay, heatLevel, habitHeatmap, habitStreaks,
+    liveQuits, quitStats, quitReset,
     liveInbox, inboxReviewDue, AUTO_K, SRBAI, MAX_FORMING, estAutomaticity, habitPhase, autoCheckDue, srbaiScore, newHabitReadiness
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

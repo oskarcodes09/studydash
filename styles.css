@@ -507,3 +507,10 @@ code { background: var(--panel-2); padding: 1px 5px; border-radius: 2px; font-si
 .hm-foot #hmInfo { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hm-scale { display: inline-flex; align-items: center; gap: 3px; color: var(--faint); font-size: 9.5px; letter-spacing: .04em; flex: none; }
 .hm-scale .hc, .legend .hc { --cs: 10px; }
+/* quitting */
+.item.quit { padding: 12px; }
+.qcount { flex: none; font-size: 17px; font-weight: 700; color: var(--up); letter-spacing: -.01em; }
+.qbig { text-align: center; font-size: 34px; font-weight: 700; color: var(--up); letter-spacing: -.02em; margin: 18px 0 4px; }
+.qchips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.qchip { display: inline-flex; gap: 8px; align-items: baseline; padding: 7px 11px; border: 1px solid rgba(22,199,132,.35); background: var(--panel); border-radius: 30px; font-size: 11px; cursor: pointer; letter-spacing: .04em; }
+.qchip b { color: var(--up); font-size: 12px; }

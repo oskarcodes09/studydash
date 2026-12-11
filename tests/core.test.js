@@ -447,3 +447,19 @@ test('streaks: rest days are neutral, missed expected days break, today never br
   r = C.habitStreaks(s, [w], Date.parse('2026-12-09T08:00:00'));
   assert.strictEqual(r.current, 1, 'weekly habits are never "expected", so gaps do not break them');
 });
+
+test('quit counters: elapsed, goal countdown, reset keeps longest, syncs', () => {
+  const s = C.emptyState(), now = Date.parse('2026-12-11T22:00:00');
+  s.quits.v = { id: 'v', name: 'Vaping', since: now - 12.5 * 864e5, goalDays: 30, createdAt: 1, updatedAt: 1 };
+  let st = C.quitStats(s.quits.v, now);
+  assert.strictEqual(st.days, 12);
+  assert.strictEqual(Math.round(st.left / 864e5 * 10) / 10, 17.5);
+  assert.ok(!st.reached);
+  const r = C.quitReset(s.quits.v, now);
+  assert.strictEqual(r.since, now);
+  assert.strictEqual(r.slips.length, 1);
+  assert.strictEqual(C.quitStats(r, now + 864e5).longest, 12.5 * 864e5, 'longest stretch kept after a slip');
+  assert.strictEqual(C.quitStats({ since: now - 40 * 864e5, goalDays: 30 }, now).reached, true);
+  const b = C.emptyState(); b.quits.v = Object.assign({}, r, { updatedAt: 5 });
+  assert.strictEqual(C.mergeState(s, b).quits.v.slips.length, 1);
+});

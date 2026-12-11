@@ -327,6 +327,7 @@
   }
   function timerText() { if (!state.timer) return ''; const ms = T() - state.timer.startedAt; const s = Math.floor(ms / 1000); return pad(Math.floor(s / 3600)) + ':' + pad(Math.floor(s / 60) % 60) + ':' + pad(s % 60); }
   setInterval(() => {
+    document.querySelectorAll('[data-since]').forEach(e => { e.textContent = fmtElapsed(T() - +e.dataset.since, !!e.dataset.secs); });
     const pill = $('#timerPill');
     if (state.timer) {
       pill.textContent = timerText() + ' · ' + timerLabel();
@@ -453,7 +454,7 @@
     const evChip = (e, lbl) => `<span class="ochip" data-action="${e.category === 'study' ? 'open-block' : 'open-event'}" data-key="${esc(e.key)}"><i style="background:${esc(CAT[e.category].color)}"></i>${lbl} ${esc(e.title)}</span>`;
     h += `<div class="hello"><div class="hello-date">${esc(fmtDate(now, { weekday: 'long', day: 'numeric', month: 'long' }).toUpperCase())} · WK ${weekNo(now)}</div>
       <div class="hello-t">${greet}${state.settings.name ? ', ' + esc(state.settings.name) : ''}.</div>
-      <div class="hello-s">${today.study ? `<b>${H1(today.study)}h</b> studied` : 'No study logged yet'} · <b>${tt.done}/${tt.total}</b> tasks today${g.today ? ` · <span class="acc">+${g.today} energy</span>` : ''}</div>
+      <div class="hello-s">${today.study ? `<b>${H1(today.study)}h</b> studied` : 'No study logged yet'} · <b>${tt.done}/${tt.total}</b> tasks today</div>
       ${cur || next ? `<div class="ochips">${cur ? evChip(cur, 'NOW · until ' + fmtTime(cur.end) + ' ·') : ''}${next ? evChip(next, fmtTime(next.start) + ' (in ' + inMin(next.start - now) + ') ·') : ''}</div>` : ''}</div>`;
 
     // C · overview
@@ -488,6 +489,8 @@
     const th = todaysHabits();
     if (th.length) h += `<div class="section-t" data-action="goto" data-view="habits" style="cursor:pointer">HABITS <span class="faint">${th.filter(x => C.habitLog(state, x.h.id, todayKey())).length}/${th.length}</span><span class="grow"></span></div>
       <div class="hchips">${th.map(x => { const d = !!C.habitLog(state, x.h.id, todayKey()); return `<button class="hchip ${d ? 'on' : ''}" data-action="habit-check" data-id="${esc(x.h.id)}" data-hrow="${esc(x.h.id)}" style="--hc:${esc(catColor(x.h.category))}"><i>${d ? '✓' : ''}</i>${esc(x.h.name)}</button>`; }).join('')}</div>`;
+    const qs = C.liveQuits(state);
+    if (qs.length) h += `${th.length ? '' : '<div class="section-t">QUITTING</div>'}<div class="qchips">${qs.map(q => `<button class="qchip" data-action="open-quit" data-id="${esc(q.id)}"><span class="faint">${esc(q.name.toUpperCase())}</span><b data-since="${q.since}">${fmtElapsed(T() - q.since)}</b></button>`).join('')}</div>`;
     const due = C.liveHabits(state).find(x => C.autoCheckDue(state, x, now, wso));
     if (due) h += `<div class="card glass prompt"><div class="card-t" style="color:var(--accent)">ORBIT NOTICED</div><div class="small" style="margin-top:4px">“${esc(due.name)}” has been consistent for 3+ weeks. It might be a habit now.</div><div class="btns"><button class="btn sm primary" data-action="auto-check" data-id="${esc(due.id)}">CHECK (30 SEC)</button><button class="btn sm ghost" data-action="auto-later" data-id="${esc(due.id)}">LATER</button></div></div>`;
     else if (C.inboxReviewDue(state, now)) h += reviewBanner(C.liveInbox(state, 'open').length);
@@ -834,32 +837,6 @@
   /* Seeded PRNG so the sky looks the same every time it renders */
   function rng(seed) { let a = seed >>> 0; return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 
-  /** The personal system: a star (you), one planet per category, growing with habit completions. */
-  function systemSvg(opts) {
-    opts = opts || {};
-    const g = C.growth(state), W = opts.w || 340, Hh = opts.h || 230, cx = W / 2, cy = Hh / 2, small = !!opts.small;
-    const catIds = [...new Set(cats().map(c => c.id).filter(id => g.byCat[id] || C.liveHabits(state, { all: true }).some(h => h.category === id)))];
-    const R = rng(7);
-    let s = `<svg class="system ${small ? 'small' : ''}" viewBox="0 0 ${W} ${Hh}" role="img" aria-label="Your orbit: ${esc(g.stage)}">`;
-    const coreR = 6 + Math.min(16, Math.sqrt(g.energy) / 6);
-    s += `<defs><radialGradient id="coreG"><stop offset="0" stop-color="#fff7e0"/><stop offset=".55" stop-color="#ffab00"/><stop offset="1" stop-color="#ffab00" stop-opacity="0"/></radialGradient></defs>`;
-    s += `<circle cx="${cx}" cy="${cy}" r="${coreR * 2.4}" fill="url(#coreG)" opacity=".35" class="corona"/><circle cx="${cx}" cy="${cy}" r="${coreR}" fill="url(#coreG)"/>`;
-    const maxRx = W / 2 - 14, maxRy = Hh / 2 - 12, n = Math.max(1, catIds.length);
-    catIds.forEach((id, i) => {
-      const f = (i + 1) / (n + .4), rx = coreR * 2 + (maxRx - coreR * 2) * f, ry = rx * (maxRy / maxRx), c = g.byCat[id] || { points: 0, completions: 0, moons: 0 };
-      const col = catColor(id), pr = c.completions ? Math.min(small ? 7 : 13, 2.6 + 2.1 * Math.log2(1 + c.energy / 200)) : 1.6;
-      const start = Math.round(R() * 360), dur = 80 + i * 45;
-      s += `<ellipse cx="${cx}" cy="${cy}" rx="${rx.toFixed(1)}" ry="${ry.toFixed(1)}" class="ring" stroke="${esc(col)}" ${c.completions ? '' : 'stroke-dasharray="2 4"'}/>`;
-      // planet travels along its (tilt-free) ellipse; moons circle the planet
-      const path = `M${(cx + rx).toFixed(1)},${cy} A${rx.toFixed(1)},${ry.toFixed(1)} 0 1 1 ${(cx - rx).toFixed(1)},${cy} A${rx.toFixed(1)},${ry.toFixed(1)} 0 1 1 ${(cx + rx).toFixed(1)},${cy}`;
-      s += `<g class="pl"><animateMotion dur="${dur}s" begin="-${(start / 360 * dur).toFixed(1)}s" repeatCount="indefinite" path="${path}"/>`;
-      s += `<circle r="${pr.toFixed(1)}" fill="${esc(col)}" class="planet" style="color:${esc(col)}" data-cat="${esc(id)}"/>`;
-      for (let m = 0; m < c.moons; m++) { const mr = pr + 4 + m * 2.6; s += `<g class="moon" style="animation-duration:${8 + m * 3}s;animation-delay:-${(m * 2.3).toFixed(1)}s"><circle cx="${mr.toFixed(1)}" cy="0" r="${small ? .9 : 1.4}" fill="${esc(col)}" opacity=".85"/></g>`; }
-      s += `</g>`;
-    });
-    return s + '</svg>';
-  }
-
   function habitRow(h, opts) {
     opts = opts || {};
     const k = todayKey(), log = C.habitLog(state, h.id, k), done = !!log, col = catColor(h.category);
@@ -889,14 +866,14 @@
     const g = C.growth(state), all = C.liveHabits(state, { all: true });
     const active = all.filter(h => h.status === 'active'), paused = all.filter(h => h.status === 'paused'), archived = all.filter(h => h.status === 'archived');
     const today = todaysHabits(), doneN = today.filter(x => C.habitLog(state, x.h.id, todayKey())).length;
-    let h = `<div class="card syscard" data-action="open-system"><div class="card-h"><div class="card-t">ORBIT</div><span class="faint small">${g.energy.toLocaleString()} ENERGY</span></div>
-      ${systemSvg()}
-      <div class="row between" style="margin-top:6px"><div><div class="sys-stage">${esc(g.stage.toUpperCase())}</div><div class="small faint">${g.next ? `${(g.next.at - g.energy).toLocaleString()} energy to ${esc(g.next.name.toUpperCase())}` : 'MAX LEVEL'}</div></div><span class="small faint">DETAILS ›</span></div></div>`;
+    let h = '';
     if (!all.length) {
+      h += quitsSection();
       h += `<div class="card"><div class="card-t" style="margin-bottom:6px">START SMALL</div><div class="small muted" style="line-height:1.6">Pick <b>one</b> habit that's almost too easy. Tie it to something you already do every day ("after I make coffee…"). Each time you do it, your system grows. Missed days never take anything away.</div><div class="btns"><button class="btn primary" data-action="new-habit">${ICON.plus} FIRST HABIT</button></div></div>`;
       return h + `<button class="fab" data-action="new-habit" aria-label="New habit">${ICON.plus}</button>`;
     }
     h += readinessCard();
+    h += quitsSection();
     h += `<div class="section-t">TODAY <span class="faint">${doneN}/${today.length}</span></div>`;
     h += today.length ? `<div class="list">${today.map(x => habitRow(x.h, { stacked: x.stacked })).join('')}</div>${today.length && doneN === today.length ? '<div class="allset">ALL SET FOR TODAY.</div>' : ''}` : `<div class="card empty-line">NOTHING SCHEDULED TODAY</div>`;
     h += activityCard(all);
@@ -906,6 +883,47 @@
     h += sec('paused', 'PAUSED', paused) + sec('archived', 'ARCHIVED', archived);
     return h + `<button class="fab" data-action="new-habit" aria-label="New habit">${ICON.plus}</button>`;
   };
+
+  /* ----- Quitting: simple counters ----- */
+  function fmtElapsed(ms, secs) {
+    const s = Math.floor(ms / 1000), d = Math.floor(s / 86400), h = Math.floor(s / 3600) % 24, m = Math.floor(s / 60) % 60;
+    if (secs) return (d ? d + 'd ' : '') + pad(h) + 'h ' + pad(m) + 'm ' + pad(s % 60) + 's';
+    return d ? `${d}d ${pad(h)}h` : `${h}h ${pad(m)}m`;
+  }
+  function quitsSection() {
+    const qs = C.liveQuits(state);
+    let h = `<div class="section-t">QUITTING<span class="grow"></span><button class="btn sm ghost" data-action="new-quit">${ICON.plus} QUIT</button></div>`;
+    if (!qs.length) return h + `<div class="card empty-line" style="text-align:left">Something you want to stop? Add it and watch the clock run.</div>`;
+    return h + `<div class="list">${qs.map(q => {
+      const st = C.quitStats(q, T());
+      return `<div class="item quit" data-action="open-quit" data-id="${esc(q.id)}"><div class="grow"><div class="title">${esc(q.name)}</div>
+        <div class="sub">${st.goalMs ? (st.reached ? `<span class="up">${q.goalDays}-DAY GOAL REACHED ✓</span>` : `${Math.ceil(st.left / C.DAY)} DAYS TO ${q.goalDays}-DAY GOAL`) : `SINCE ${esc(fmtDate(q.since, { day: 'numeric', month: 'short' }).toUpperCase())}`}</div>
+        ${st.goalMs ? `<div class="progress" style="margin-top:6px"><span style="width:${(st.pct * 100).toFixed(1)}%;background:var(--up)"></span></div>` : ''}</div>
+        <div class="qcount" data-since="${q.since}">${fmtElapsed(st.elapsed)}</div></div>`;
+    }).join('')}</div>`;
+  }
+  function openQuitEditor(id) {
+    const q = id ? state.quits[id] : null;
+    openSheet(`<h2>${q ? 'Edit' : 'Quit something'}</h2><form data-form="quit" data-id="${esc(id || '')}">
+      <label class="f"><span>What are you quitting?</span><input type="text" name="name" required maxlength="60" value="${esc(q ? q.name : '')}" placeholder="e.g. Vaping, energy drinks, doomscrolling"></label>
+      <label class="f"><span>Quit since</span><input type="datetime-local" name="since" required value="${esc(toLocalInput(q ? q.since : T()))}"></label>
+      <label class="f"><span>Goal (optional)</span><select name="goalDays">${[[0, 'No goal — just count'], [1, '1 day'], [3, '3 days'], [7, '1 week'], [14, '2 weeks'], [30, '30 days'], [60, '60 days'], [90, '90 days'], [180, '6 months'], [365, '1 year']].map(([v, l]) => `<option value="${v}" ${(q ? q.goalDays || 0 : 30) === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+      <label class="f"><span>Why (optional, shown when you open it)</span><input type="text" name="why" maxlength="120" value="${esc(q ? q.why || '' : '')}" placeholder="e.g. better sleep, save money"></label>
+      <button class="btn primary block" type="submit">${q ? 'Save' : 'Start counting'}</button></form>`);
+  }
+  function openQuit(id) {
+    openSheet(() => {
+      const q = state.quits[id]; if (!q || q.deleted) return null;
+      const st = C.quitStats(q, T());
+      return `<h2>${esc(q.name)}</h2>${q.why ? `<div class="identity">${esc(q.why)}</div>` : ''}
+        <div class="qbig" data-since="${q.since}" data-secs="1">${fmtElapsed(st.elapsed, true)}</div>
+        <div class="small faint" style="text-align:center">SINCE ${esc(fmtDate(q.since, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }).toUpperCase())} ${fmtTime(q.since)}</div>
+        ${st.goalMs ? `<div class="card" style="margin-top:14px"><div class="row between small"><span>${q.goalDays}-DAY GOAL</span><span class="${st.reached ? 'up' : 'faint'}">${st.reached ? 'REACHED ✓' : Math.ceil(st.left / C.DAY) + ' DAYS TO GO'}</span></div><div class="progress big"><span style="width:${(st.pct * 100).toFixed(1)}%;background:var(--up)"></span></div></div>` : ''}
+        <div class="statgrid"><div><span>LONGEST</span><b>${fmtElapsed(st.longest)}</b></div><div><span>RESETS</span><b>${st.slips}</b></div><div><span>STARTED</span><b>${esc(fmtDate(q.createdAt || q.since, { day: 'numeric', month: 'short' }))}</b></div></div>
+        <div class="btns"><button class="btn" data-action="quit-reset" data-id="${esc(id)}">RESET COUNTER</button><button class="btn sm ghost" data-action="edit-quit" data-id="${esc(id)}">EDIT</button><button class="btn sm danger" data-action="quit-delete" data-id="${esc(id)}">DELETE</button></div>
+        <div class="small faint" style="margin-top:8px">Slipped? Reset and keep going — your longest stretch stays saved.</div>`;
+    });
+  }
 
   /* ----- Inbox ----- */
   const PRIO = { high: { label: '▲▲', cls: 'down', name: 'High' }, med: { label: '▲', cls: 'warnc', name: 'Medium' }, low: { label: '▽', cls: 'faint', name: 'Low' } };
@@ -1263,29 +1281,13 @@
         <div class="small faint" style="margin-top:8px">Pause for holidays or busy weeks; archive when a habit is automatic. Both keep your progress in the system.</div>`;
     });
   }
-  function openSystem() {
-    openSheet(() => {
-      const g = C.growth(state);
-      const rows = cats().map(c => { const x = g.byCat[c.id]; const n = x ? x.energy : 0;
-        return `<tr><td>${tag(c.id)}</td><td class="r b">${n.toLocaleString()}</td><td class="r">${x ? x.moons : 0}</td><td class="r faint">${x && x.nextMoon ? (x.nextMoon - n).toLocaleString() + ' → MOON' : n ? 'ALL MOONS' : 'SEED'}</td></tr>`; }).join('');
-      return `<h2>Your orbit</h2>
-        <div class="syscard big">${systemSvg({ w: 340, h: 260 })}</div>
-        <div class="sys-stage" style="margin-top:6px">${esc(g.stage.toUpperCase())}</div>
-        <div class="small faint">${g.energy.toLocaleString()} ENERGY · ${g.activeDays} ACTIVE DAYS${g.next ? ` · ${(g.next.at - g.energy).toLocaleString()} TO ${esc(g.next.name.toUpperCase())}` : ''}</div>
-        <div class="card ledger" style="margin-top:12px"><table><thead><tr><th>PLANET</th><th class="r">ENERGY</th><th class="r">MOONS</th><th class="r">NEXT</th></tr></thead><tbody>${rows}</tbody></table></div>
-        <h3>HOW IT GROWS</h3>
-        <div class="small muted" style="line-height:1.7">Your orbit grows only from real work: <b>1 energy per tracked focused minute</b> (study or task time), <b>20 per completed task</b> (+5 per step, max 6 tasks a day), and <b>10 per habit</b> (6 for the minimum version). Calendar plans don't count — only what you actually did.<br>The centre is you and grows with total energy. Each category is a planet in orbit; moons appear at ${C.MOON_E.map(x => x / 60 + 'h').join(', ')} of energy. Nothing ever shrinks: a missed day pauses growth, it never undoes it.<br>Levels 1–${C.STAGE_E.length}, at ${C.STAGE_E.map(x => x[0].toLocaleString()).join(' · ')} energy.</div>`;
-    });
-  }
-  function pulseSystem() { setTimeout(() => document.querySelectorAll('.system .corona').forEach(c => { c.classList.remove('pulse'); void c.getBBox(); c.classList.add('pulse'); }), 30); }
   /* completion feedback */
   function celebrate(id, pts, identity) {
     setTimeout(() => {
       const row = document.querySelector(`[data-hrow="${CSS.escape(id)}"]`);
-      if (row) { row.classList.remove('pop'); void row.offsetWidth; row.classList.add('pop'); const f = document.createElement('span'); f.className = 'ptsfloat'; f.textContent = '+' + pts; row.appendChild(f); setTimeout(() => f.remove(), 1100); }
-      document.querySelectorAll('.system .corona').forEach(c => { c.classList.remove('pulse'); void c.getBBox(); c.classList.add('pulse'); });
+      if (row) { row.classList.remove('pop'); void row.offsetWidth; row.classList.add('pop'); const f = document.createElement('span'); f.className = 'ptsfloat'; f.textContent = '✓'; row.appendChild(f); setTimeout(() => f.remove(), 1100); }
     }, 20);
-    toast(identity ? `✓ +${pts} · a vote for: I am ${identity}` : `✓ +${pts} · your orbit grows`);
+    toast(identity ? `✓ A vote for: I am ${identity}` : `✓ Done`);
   }
 
   /* ----- Habit formation: curve, self-check popup, formed popup, readiness ----- */
@@ -1545,9 +1547,8 @@
       case 'gcal-mark': gcalMark(d.key); break;
 
       case 'toggle-task': {
-        const before = C.growth(state).energy;
         commit(s => { const t = Object.assign({}, s.tasks[d.id]); t.completed = !t.completed; t.completedAt = t.completed ? T() : 0; putRec('tasks', t); });
-        if (state.tasks[d.id].completed) { const gain = C.growth(state).energy - before; toast(gain > 0 ? `✓ Task done · +${gain} energy` : '✓ Task done'); pulseSystem(); }
+        if (state.tasks[d.id].completed) toast('✓ Task done');
         break;
       }
       case 'open-task': openTaskEditor(d.id); break;
@@ -1624,9 +1625,13 @@
         break;
       }
       case 'new-habit': openHabitEditor(null); break;
+      case 'new-quit': openQuitEditor(null); break;
+      case 'edit-quit': openQuitEditor(d.id); break;
+      case 'open-quit': openQuit(d.id); break;
+      case 'quit-reset': if (confirm('Reset the counter? Your longest stretch stays saved.')) { commit(() => putRec('quits', C.quitReset(state.quits[d.id], T()))); toast('Counter reset — fresh start'); } break;
+      case 'quit-delete': if (confirm('Delete this counter?')) { commit(() => putRec('quits', Object.assign({}, state.quits[d.id], { deleted: true }))); closeSheet(); } break;
       case 'edit-habit': openHabitEditor(d.id); break;
       case 'open-habit': openHabit(d.id); break;
-      case 'open-system': openSystem(); break;
       case 'toggle-hsec': ui.hOpen[d.s] = !ui.hOpen[d.s]; render(); break;
       case 'hm-cell': { const i = $('#hmInfo'); if (i) { i.textContent = d.info; i.classList.remove('faint'); } document.querySelectorAll('.hc.sel').forEach(x => x.classList.remove('sel')); el.classList.add('sel'); break; }
       case 'habit-check': {
@@ -1776,6 +1781,12 @@
         commit(s => { const e = JSON.parse(JSON.stringify(s.exams[eid])); e.topics = (e.topics || []).concat({ id: C.uid(), name, status: 'not_started' }); putRec('exams', e); });
         setTimeout(() => { const i = document.querySelector('form[data-form="topic"] input'); if (i) i.focus(); }, 50);
         break;
+      }
+      case 'quit': {
+        const id = f.dataset.id || C.uid(), prev = state.quits[id] || { createdAt: T(), slips: [] };
+        const since = Math.min(T(), fromLocalInput(v.since) || T());
+        commit(() => putRec('quits', Object.assign({}, prev, { id, name: v.name.trim(), since, goalDays: +v.goalDays || 0, why: (v.why || '').trim() })));
+        closeSheet(); toast(f.dataset.id ? 'Saved' : 'Counting — one day at a time'); break;
       }
       case 'habit': {
         const id = f.dataset.id || C.uid(), prev = state.habits[id] || { createdAt: T(), status: 'active', level: 1, order: T() };
