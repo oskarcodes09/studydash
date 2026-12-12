@@ -4,8 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Physique Log</title>
-<meta name="theme-color" content="#f4f5f7" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#0b0c0e" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#0a0b0d">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -22,44 +21,24 @@
    bottom sheets, instant toast feedback, nothing nested deeper than 2.
    ===================================================================== */
 :root{
-  color-scheme: light;
-  /* surfaces */
-  --bg:#f4f5f7; --surface:#ffffff; --surface-2:#f0f2f5; --surface-3:#e7eaee;
-  --border:#e4e7ec; --border-strong:#cfd4dc;
-  /* text */
-  --text:#121417; --text-2:#5b626c; --text-3:#8a919b;
-  /* brand + domains */
-  --accent:#4a7a00; --accent-ink:#ffffff; --accent-soft:#eef6dc;
-  --c-train:#4a7a00; --c-food:#e0701a; --c-steps:#0d8bc4; --c-cardio:#d93a6b; --c-weight:#6d4fd8; --c-sleep:#3b6fd1;
-  --good:#1f8a3a; --bad:#c9372c; --warn:#a96400; --warn-soft:#fff3df;
-  /* charts (LineChart reads these) */
-  --s1:var(--c-weight); --s2:#e0701a; --grid:#eceef2;
-  /* shape + type */
-  --radius:16px; --radius-sm:10px; --radius-xs:7px;
-  --shadow:0 1px 2px rgba(16,24,40,.04),0 1px 3px rgba(16,24,40,.06);
-  --shadow-lg:0 12px 40px rgba(16,24,40,.18);
-  --font:-apple-system,BlinkMacSystemFont,"SF Pro Text","Inter",system-ui,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
-  --fs-xs:11px; --fs-sm:13px; --fs-md:15px; --fs-lg:17px; --fs-xl:22px; --fs-2xl:30px;
-  /* spacing scale: 4 · 8 · 12 · 16 · 20 · 24 */
+  /* Orbit terminal / quant palette — one dark theme */
+  color-scheme: dark;
+  --bg:#0a0b0d; --surface:#111316; --surface-2:#16191d; --surface-3:#1d2126;
+  --border:#22262c; --border-strong:#2f343b;
+  --text:#e6e8eb; --text-2:#a0a6b2; --text-3:#6b717c;
+  --accent:#ffab00; --accent-ink:#0a0b0d; --accent-soft:rgba(255,171,0,.12);
+  --c-train:#ffab00; --c-food:#ff9f43; --c-steps:#a78bfa; --c-cardio:#f472b6; --c-weight:#22d3ee; --c-sleep:#7aa2ff;
+  --good:#16c784; --bad:#ea3943; --warn:#ffab00; --warn-soft:rgba(255,171,0,.1);
+  --s1:var(--c-weight); --s2:#ffab00; --grid:#1a1d22;
+  --radius:6px; --radius-sm:4px; --radius-xs:3px;
+  --shadow:none; --shadow-lg:0 16px 48px rgba(0,0,0,.6);
+  --font:ui-monospace,"SF Mono",SFMono-Regular,"JetBrains Mono",Menlo,Consolas,"Liberation Mono",monospace;
+  --fs-xs:11px; --fs-sm:13px; --fs-md:14px; --fs-lg:16px; --fs-xl:20px; --fs-2xl:28px;
   --sp1:4px; --sp2:8px; --sp3:12px; --sp4:16px; --sp5:20px; --sp6:24px;
-  /* layout */
   --nav-h:56px; --top-h:52px;
   --sat:env(safe-area-inset-top,0px); --sab:env(safe-area-inset-bottom,0px);
   --sal:env(safe-area-inset-left,0px); --sar:env(safe-area-inset-right,0px);
   --ease:cubic-bezier(.2,.8,.2,1);
-}
-@media (prefers-color-scheme: dark){
-  :root{
-    color-scheme: dark;
-    --bg:#0b0c0e; --surface:#15171a; --surface-2:#1c1f23; --surface-3:#25292e;
-    --border:#23272c; --border-strong:#343940;
-    --text:#eef0f2; --text-2:#a4abb5; --text-3:#717883;
-    --accent:#b9f227; --accent-ink:#0b0c0e; --accent-soft:#1f2a0b;
-    --c-train:#b9f227; --c-food:#ff9f43; --c-steps:#38bdf8; --c-cardio:#ff5d8f; --c-weight:#a78bfa; --c-sleep:#7aa2ff;
-    --good:#3ddc84; --bad:#ff6b5f; --warn:#f0b04a; --warn-soft:#2e2414;
-    --grid:#22262b;
-    --shadow:none; --shadow-lg:0 16px 48px rgba(0,0,0,.6);
-  }
 }
 
 /* ---------- base ---------- */
@@ -72,7 +51,6 @@ body{font:var(--fs-md)/1.4 var(--font);background:var(--bg);color:var(--text);-w
 button,input,select,textarea{font:inherit;color:inherit;letter-spacing:inherit}
 button{cursor:pointer}
 a{color:var(--accent)}
-@media (prefers-color-scheme: light){ a{color:var(--c-steps)} }
 svg.i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
 img{max-width:100%}
 h1,h2,h3{margin:0;font-weight:700;letter-spacing:-.02em}
@@ -111,10 +89,9 @@ main{padding:4px var(--sp4) calc(var(--nav-h) + var(--sab) + 28px)}
 .bottomnav a svg{width:24px;height:24px;transition:transform .2s var(--ease)}
 .bottomnav a.on{color:var(--text)}
 .bottomnav a.on svg{color:var(--accent);transform:translateY(-1px)}
-@media (prefers-color-scheme: light){ .bottomnav a.on svg{color:var(--text)} .bottomnav a.on::before{content:"";position:absolute;top:0;width:24px;height:3px;border-radius:0 0 3px 3px;background:var(--accent)} }
 .bottomnav a:active svg{transform:scale(.88)}
 @media (min-width:820px){
-  .bottomnav{left:50%;right:auto;transform:translateX(-50%);bottom:16px;width:400px;height:62px;border:1px solid var(--border);border-radius:20px;padding:0 6px;box-shadow:var(--shadow-lg)}
+  .bottomnav{left:50%;right:auto;transform:translateX(-50%);bottom:16px;width:400px;height:62px;border:1px solid var(--border);border-radius:8px;padding:0 6px;box-shadow:var(--shadow-lg)}
   main{padding-bottom:110px}
 }
 
@@ -174,7 +151,7 @@ button.tile{transition:transform .15s var(--ease)} button.tile:active{transform:
 .tiles.t3 .tile{padding:10px 12px} .tiles.t3 .tile .v{font-size:var(--fs-lg)}
 
 /* ---------- buttons ---------- */
-.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:0 var(--sp4);border-radius:12px;border:1px solid var(--border-strong);
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:0 var(--sp4);border-radius:6px;border:1px solid var(--border-strong);
   background:var(--surface);font-weight:600;font-size:var(--fs-md);white-space:nowrap;transition:transform .12s var(--ease),background .15s,opacity .15s}
 .btn:active{transform:scale(.97);background:var(--surface-2)}
 .btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
@@ -193,11 +170,11 @@ button.tile{transition:transform .15s var(--ease)} button.tile:active{transform:
 .iconbtn svg{width:18px;height:18px}
 
 /* ---------- segmented / chips ---------- */
-.seg{display:flex;background:var(--surface-2);border-radius:12px;padding:3px;gap:2px;margin-bottom:var(--sp4);overflow-x:auto;scrollbar-width:none}
+.seg{display:flex;background:var(--surface-2);border-radius:6px;padding:3px;gap:2px;margin-bottom:var(--sp4);overflow-x:auto;scrollbar-width:none}
 .seg::-webkit-scrollbar{display:none}
 .seg button{flex:1;min-height:34px;border:0;background:transparent;border-radius:9px;font-size:var(--fs-sm);font-weight:600;color:var(--text-2);padding:0 10px;white-space:nowrap;transition:background .2s,color .2s}
 .seg button.on{background:var(--surface);color:var(--text);box-shadow:0 1px 3px rgba(0,0,0,.12)}
-@media (prefers-color-scheme: dark){ .seg button.on{background:var(--surface-3)} }
+.seg button.on{background:var(--surface-3)}
 .seg.sm{margin-bottom:var(--sp3)} .seg.sm button{min-height:30px;font-size:var(--fs-xs)}
 .chips{display:flex;gap:var(--sp2);flex-wrap:wrap}
 .chips.scroll{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:0 calc(-1 * var(--sp4));padding:2px var(--sp4)}
@@ -233,7 +210,7 @@ label.f{display:flex;flex-direction:column;gap:6px;font-size:var(--fs-sm);font-w
 .status.saved{color:var(--good)}
 
 /* ---------- date bar ---------- */
-.datebar{display:flex;align-items:center;gap:4px;background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:4px;margin-bottom:var(--sp3);box-shadow:var(--shadow);touch-action:pan-y}
+.datebar{display:flex;align-items:center;gap:4px;background:var(--surface);border:1px solid var(--border);border-radius:6px;padding:4px;margin-bottom:var(--sp3);box-shadow:var(--shadow);touch-action:pan-y}
 .datebar>button{width:40px;height:40px;border:0;background:none;border-radius:10px;display:grid;place-items:center;color:var(--text-2);flex:none}
 .datebar>button:active{background:var(--surface-2)}
 .datebar .dlabel{flex:1;position:relative;text-align:center;min-width:0;padding:2px 0}
@@ -258,7 +235,7 @@ button.li:active,a.li:active,.li.tap:active{background:var(--surface-2)}
 
 /* ---------- empty / skeleton ---------- */
 .empty{text-align:center;padding:28px 16px;color:var(--text-2);font-size:var(--fs-sm)}
-.empty .eico{width:52px;height:52px;border-radius:16px;background:var(--surface-2);display:grid;place-items:center;margin:0 auto 10px;color:var(--text-3)}
+.empty .eico{width:52px;height:52px;border-radius:6px;background:var(--surface-2);display:grid;place-items:center;margin:0 auto 10px;color:var(--text-3)}
 .empty .eico svg{width:26px;height:26px}
 .empty b{display:block;color:var(--text);font-size:var(--fs-md);margin-bottom:4px}
 .empty .btns{justify-content:center}
@@ -274,7 +251,7 @@ button.li:active,a.li:active,.li.tap:active{background:var(--surface-2)}
 .ring .in b{font-size:var(--fs-md);font-weight:750;letter-spacing:-.02em}
 .ring .in span{font-size:10px;color:var(--text-3);font-weight:600}
 .rings{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--sp2);text-align:center}
-.rings>button{background:none;border:0;padding:4px 0;display:flex;flex-direction:column;align-items:center;gap:8px;border-radius:12px}
+.rings>button{background:none;border:0;padding:4px 0;display:flex;flex-direction:column;align-items:center;gap:8px;border-radius:6px}
 .rings>button:active{background:var(--surface-2)}
 .rings .rl{font-size:var(--fs-xs);font-weight:600;color:var(--text-2)}
 .rings .rl small{display:block;color:var(--text-3);font-weight:500}
@@ -301,7 +278,6 @@ button.li:active,a.li:active,.li.tap:active{background:var(--surface-2)}
 .week i{width:30px;height:30px;border-radius:50%;background:var(--surface-2);display:grid;place-items:center;font-style:normal;font-size:var(--fs-xs);color:var(--text-2);font-weight:700}
 .week i.log{background:var(--surface-3);color:var(--text)}
 .week i.tr{background:var(--c-train);color:var(--accent-ink)}
-@media (prefers-color-scheme: light){ .week i.tr{color:#fff} }
 .week i.now{box-shadow:0 0 0 2px var(--bg),0 0 0 3.5px var(--text)}
 
 /* ---------- sparkline ---------- */
@@ -309,7 +285,7 @@ button.li:active,a.li:active,.li.tap:active{background:var(--surface-2)}
 
 /* ---------- photos ---------- */
 .ph-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--sp2)}
-.thumb{position:relative;border-radius:12px;overflow:hidden;background:var(--surface-2);aspect-ratio:3/4;cursor:pointer;border:0;padding:0;display:block;width:100%}
+.thumb{position:relative;border-radius:6px;overflow:hidden;background:var(--surface-2);aspect-ratio:3/4;cursor:pointer;border:0;padding:0;display:block;width:100%}
 .thumb img{width:100%;height:100%;object-fit:cover;display:block;transition:transform .3s var(--ease)}
 .thumb:active img{transform:scale(1.04)}
 .thumb .cap{position:absolute;left:6px;bottom:6px;background:rgba(0,0,0,.55);color:#fff;font-size:10.5px;font-weight:700;padding:2px 7px;border-radius:99px;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
@@ -318,7 +294,7 @@ button.li:active,a.li:active,.li.tap:active{background:var(--surface-2)}
 .gal-day{margin-bottom:var(--sp4)}
 .gal-day h4{margin:0 0 8px;font-size:var(--fs-sm);display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .pose-pick{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--sp2)}
-.drop{border:1.5px dashed var(--border-strong);border-radius:14px;padding:14px 4px;text-align:center;cursor:pointer;color:var(--text-2);background:var(--surface);display:flex;flex-direction:column;align-items:center;gap:4px;font-size:var(--fs-xs);font-weight:600;transition:.15s}
+.drop{border:1.5px dashed var(--border-strong);border-radius:6px;padding:14px 4px;text-align:center;cursor:pointer;color:var(--text-2);background:var(--surface);display:flex;flex-direction:column;align-items:center;gap:4px;font-size:var(--fs-xs);font-weight:600;transition:.15s}
 .drop svg{width:22px;height:22px;color:var(--text-3)}
 .drop b{color:var(--text);font-size:var(--fs-sm)}
 .drop.over,.drop:active{border-color:var(--accent);background:var(--accent-soft)}
@@ -394,7 +370,7 @@ button.li:active,a.li:active,.li.tap:active{background:var(--surface-2)}
 .fi .del svg{width:16px;height:16px}
 .meal .foot{display:flex;gap:var(--sp2);padding:8px var(--sp3) var(--sp3);border-top:1px solid var(--border)}
 .meal.empty-meal .foot{border-top:0;padding-top:0}
-.tplchip{display:flex;flex-direction:column;align-items:flex-start;gap:1px;min-height:52px;padding:8px 14px;border-radius:14px;border:1px solid var(--border);background:var(--surface);box-shadow:var(--shadow);text-align:left;flex:none;max-width:200px;transition:transform .12s var(--ease)}
+.tplchip{display:flex;flex-direction:column;align-items:flex-start;gap:1px;min-height:52px;padding:8px 14px;border-radius:6px;border:1px solid var(--border);background:var(--surface);box-shadow:var(--shadow);text-align:left;flex:none;max-width:200px;transition:transform .12s var(--ease)}
 .tplchip:active{transform:scale(.95)}
 .tplchip b{font-size:var(--fs-sm);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
 .tplchip span{font-size:var(--fs-xs);color:var(--text-3);font-weight:600}
@@ -408,7 +384,7 @@ button.li:active,a.li:active,.li.tap:active{background:var(--surface-2)}
 .cmp-row .d{font-size:var(--fs-sm);font-weight:700;text-align:right}
 .cmp-row .bars{grid-column:1/-1;display:grid;grid-template-columns:18px 1fr 64px;gap:4px 8px;align-items:center;font-size:var(--fs-xs);color:var(--text-2)}
 .cmp-row .bars .v{text-align:right;color:var(--text);font-weight:600}
-.wkpick{display:flex;align-items:center;gap:2px;background:var(--surface-2);border-radius:12px;padding:3px;min-width:0}
+.wkpick{display:flex;align-items:center;gap:2px;background:var(--surface-2);border-radius:6px;padding:3px;min-width:0}
 .wkpick button{width:34px;height:34px;border:0;background:none;border-radius:9px;color:var(--text-2);display:grid;place-items:center;flex:none}
 .wkpick button:active{background:var(--surface)}
 .wkpick button:disabled{opacity:.3}
@@ -469,7 +445,7 @@ td select{min-height:36px;width:auto}
 .sheet-root.hidden{display:none}
 .sheet-backdrop{position:absolute;inset:0;background:rgba(0,0,0,.45);animation:fadeIn .2s}
 .sheet{position:absolute;left:0;right:0;bottom:0;max-height:calc(100vh - var(--sat) - 24px);overflow:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;
-  background:var(--surface);border-radius:22px 22px 0 0;padding:0 max(var(--sp4),var(--sar)) calc(var(--sab) + var(--sp4)) max(var(--sp4),var(--sal));
+  background:var(--surface);border-radius:10px 10px 0 0;padding:0 max(var(--sp4),var(--sar)) calc(var(--sab) + var(--sp4)) max(var(--sp4),var(--sal));
   box-shadow:var(--shadow-lg);animation:sheetIn .3s var(--ease)}
 @keyframes sheetIn{from{transform:translateY(100%)}}
 .sheet.closing{animation:sheetOut .22s ease-in forwards}
@@ -481,19 +457,42 @@ td select{min-height:36px;width:auto}
 .sheet .sub{color:var(--text-2);font-size:var(--fs-sm);margin:0 0 var(--sp4)}
 .sheet-close{position:absolute;right:4px;top:8px;z-index:3;width:32px;height:32px;border-radius:50%;border:0;background:var(--surface-2);color:var(--text-2);display:grid;place-items:center}
 .sheet-close svg{width:16px;height:16px}
-@media (min-width:820px){ .sheet{left:50%;right:auto;width:520px;transform:translateX(-50%);bottom:24px;border-radius:22px;padding-bottom:var(--sp5)} @keyframes sheetIn{from{transform:translate(-50%,40px);opacity:0}} .sheet.closing{animation:none;opacity:0} }
+@media (min-width:820px){ .sheet{left:50%;right:auto;width:520px;transform:translateX(-50%);bottom:24px;border-radius:10px;padding-bottom:var(--sp5)} @keyframes sheetIn{from{transform:translate(-50%,40px);opacity:0}} .sheet.closing{animation:none;opacity:0} }
 .sheet .chip-field{margin-bottom:var(--sp4)} .sheet .chip-field>.lbl{margin-bottom:8px;display:block}
 
 /* ---------- toast ---------- */
-#toast{position:fixed;left:50%;bottom:calc(var(--nav-h) + var(--sab) + 14px);transform:translate(-50%,16px);background:var(--text);color:var(--bg);padding:10px 12px 10px 16px;border-radius:14px;z-index:100;opacity:0;
+#toast{position:fixed;left:50%;bottom:calc(var(--nav-h) + var(--sab) + 14px);transform:translate(-50%,16px);background:var(--text);color:var(--bg);padding:10px 12px 10px 16px;border-radius:6px;z-index:100;opacity:0;
   transition:opacity .2s,transform .25s var(--ease);pointer-events:none;display:flex;align-items:center;gap:12px;font-size:var(--fs-sm);font-weight:600;width:max-content;max-width:calc(100vw - 32px);box-shadow:var(--shadow-lg)}
 #toast.on{opacity:1;transform:translate(-50%,0);pointer-events:auto}
 #toast .ok{width:20px;height:20px;border-radius:50%;background:var(--good);display:grid;place-items:center;flex:none;margin-left:-4px}
 #toast .ok svg{width:13px;height:13px;stroke:#fff;stroke-width:2.6}
 #toast button{border:0;background:none;color:var(--accent);font-weight:800;padding:4px 6px;font-size:var(--fs-sm)}
-@media (prefers-color-scheme: light){ #toast button{color:#c6f432} }
 @media (min-width:820px){ #toast{bottom:96px} }
 .sheet-open #toast{bottom:calc(var(--sab) + 20px)}
+/* ---------- Orbit look + weight screen ---------- */
+h1,h2,h3{letter-spacing:-.01em}
+.big{letter-spacing:-.02em;font-weight:700}
+.hello h1{letter-spacing:-.01em}
+.sheet{max-height:calc(100vh - var(--sat) - 64px);max-height:calc(100dvh - var(--sat) - 64px)}
+.sheet-close{width:40px;height:40px;top:4px;right:0;background:var(--surface-3);color:var(--text)}
+.sheet-close svg{width:18px;height:18px}
+.wt-row{display:grid;grid-template-columns:auto auto 1fr auto auto;gap:6px;align-items:stretch;margin-top:6px}
+.wt-step{min-width:46px;padding:0 6px;font-size:var(--fs-sm);font-weight:700}
+.wt-in{min-width:0;width:100%}
+.wt-unit{text-align:center;color:var(--text-3);font-size:var(--fs-xs);letter-spacing:.1em;margin-top:6px}
+.wt-hero{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.wt-hero .big{font-size:40px}
+.wt-kv{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:14px}
+.wt-kv>div{border-top:1px solid var(--border);padding-top:8px}
+.wt-kv b{display:block;font-size:var(--fs-lg);margin-top:2px}
+.wt-pred{border-left:2px solid var(--accent);padding:2px 0 2px 10px;margin-top:12px;font-size:var(--fs-sm);color:var(--text-2)}
+.wt-pred b{color:var(--text)}
+.goalbar{height:6px;background:var(--surface-3);border-radius:2px;overflow:hidden;margin-top:6px}
+.goalbar i{display:block;height:100%;background:var(--good)}
+.cdots{display:flex;gap:5px;margin-top:6px}
+.cdots i{width:10px;height:10px;border-radius:2px;border:1px solid var(--border-strong)}
+.cdots i.on{background:var(--c-cardio);border-color:var(--c-cardio)}
+.cdots i.now{outline:1px solid var(--text-3);outline-offset:1px}
 </style>
 </head>
 <body>
@@ -724,6 +723,45 @@ function rolling7(rows) { // 7-calendar-day trailing mean of recorded weigh-ins
   const w = D().rows.filter(r => isNum(r.weight));
   return rows.filter(r => isNum(r.weight)).map(r => { const n = dn(r.date); return { x: n, y: mean(w.filter(q => dn(q.date) > n - 7 && dn(q.date) <= n).map(q => q.weight)) }; });
 }
+/* Weight trend (Hacker's Diet / Happy Scale style): exponentially smoothed moving average, 10 % per day.
+   Daily water/salt/food swings (often ±1 kg) mostly cancel out; the trend shows the real direction. */
+const TREND_A = 0.1;
+function weightTrend() {
+  const c = D(); if (c._trend) return c._trend;
+  const out = []; let t = null, pd = null;
+  for (const r of c.rows) { if (!isNum(r.weight)) continue; const n = dn(r.date);
+    t = t == null ? r.weight : t + (1 - (1 - TREND_A) ** Math.max(1, n - pd)) * (r.weight - t); pd = n; out.push({ date: r.date, x: n, w: r.weight, t }); }
+  return (c._trend = out);
+}
+function weightStats() {
+  const tr = weightTrend(); if (!tr.length) return null;
+  const G = goals(), last = tr.at(-1), td = dn(today());
+  const at = d => { let v = null; for (const p of tr) { if (p.x <= d) v = p.t; else break; } return v; };
+  const rec = tr.filter(p => p.x > last.x - 28);
+  const rate = rec.length >= 4 && rec.at(-1).x - rec[0].x >= 7 ? slope(rec.map(p => ({ x: p.x, y: p.t }))) : null; // kg/day
+  const goal = isNum(G.weightGoal) ? G.weightGoal : null; let eta = null;
+  if (goal != null) {
+    const need = goal - last.t;
+    if (Math.abs(need) < 0.1) eta = { done: true };
+    else if (isNum(rate) && Math.sign(need) === Math.sign(rate) && Math.abs(rate) > 0.003) { const days = need / rate; eta = { days, date: fromDn(Math.round(last.x + days)) }; }
+    else if (isNum(rate)) eta = { away: Math.abs(rate) > 0.003 };
+  }
+  const start = tr[0].t, pctGoal = goal != null && Math.abs(start - goal) > 0.05 ? Math.max(0, Math.min(1, (start - last.t) / (start - goal))) : null;
+  const a7 = at(last.x - 7), a30 = at(last.x - 30);
+  return { tr, last, trend: last.t, scale: last.w, rate, eta, goal, start, pctGoal, in30: isNum(rate) ? last.t + rate * 30 : null,
+    d7: a7 != null ? last.t - a7 : null, d30: a30 != null ? last.t - a30 : null, stale: td - last.x };
+}
+const kg = (v, d = 1) => fmt(v, d) + ' kg';
+function predText(st, short) {
+  if (!st || st.goal == null) return st && isNum(st.rate) ? `At this pace: ${kg(st.in30)} in 30 days` : 'Log a few more weigh-ins to see your trend';
+  const e = st.eta;
+  if (!e) return 'Need ~2 weeks of weigh-ins to predict';
+  if (e.done) return `Goal ${kg(st.goal)} reached ✓`;
+  if (e.away) return `Trend is moving away from ${kg(st.goal)}`;
+  if (!e.date) return `Trend is flat · goal ${kg(st.goal)}`;
+  const wks = Math.round(e.days / 7);
+  return short ? `${kg(st.goal)} ≈ ${fmtDate(e.date, { day: 'numeric', month: 'short' })} (${wks < 1 ? '<1' : wks} wk)` : `On pace for ${kg(st.goal)} around ${fmtDate(e.date, { day: 'numeric', month: 'long', year: 'numeric' })} · ${wks < 1 ? 'under a week' : wks + ' weeks'}`;
+}
 const exName = id => S.exercises.get(id)?.name || '(deleted exercise)';
 
 /* ---------------- charts (canvas, no external libraries) ---------------- */
@@ -747,7 +785,7 @@ class LineChart {
     const dpr = window.devicePixelRatio || 1; this.cv.width = W * dpr; this.cv.height = H * dpr;
     const c = this.cv.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, W, H);
     const pts = o.series.flatMap(s => s.points.filter(p => isNum(p.y)));
-    c.font = '500 11px -apple-system,BlinkMacSystemFont,system-ui,sans-serif'; c.fillStyle = cssv('--text-3');
+    c.font = '500 10.5px ui-monospace,"SF Mono",Menlo,Consolas,monospace'; c.fillStyle = cssv('--text-3');
     if (!pts.length) { c.textAlign = 'center'; c.fillText('No data recorded in this period', W / 2, H / 2); this.L = null; return; }
     let [x0, x1] = o.xDomain || [Math.min(...pts.map(p => p.x)), Math.max(...pts.map(p => p.x))];
     if (x0 === x1) { x0 -= 3; x1 += 3; }
@@ -781,9 +819,10 @@ class LineChart {
       c.strokeStyle = col; c.lineWidth = s.width || 2.25; c.lineCap = 'round'; c.setLineDash(s.dash ? [5, 4] : []); c.lineJoin = 'round';
       c.globalAlpha = s.alpha || 1; c.beginPath();
       p.forEach((q, i) => { const gap = i && s.maxGap && q.x - p[i - 1].x > s.maxGap; (i === 0 || gap) ? c.moveTo(X(q.x), Y(q.y)) : c.lineTo(X(q.x), Y(q.y)); });
-      c.stroke(); c.setLineDash([]); c.globalAlpha = 1;
+      if (!s.noLine) c.stroke(); c.setLineDash([]);
       if (s.area && p.length > 1) { c.lineTo(X(p.at(-1).x), H - B); c.lineTo(X(p[0].x), H - B); c.closePath(); c.fillStyle = col; c.globalAlpha = .1; c.fill(); c.globalAlpha = 1; }
       if (s.dots || p.length === 1) { c.fillStyle = col; for (const q of p) { c.beginPath(); c.arc(X(q.x), Y(q.y), s.r || 3, 0, 7); c.fill(); } }
+      c.globalAlpha = 1;
     }
     if (this.hover != null) {
       const x = X(this.hover); c.strokeStyle = cssv('--text-3'); c.lineWidth = 1; c.beginPath(); c.moveTo(Math.round(x) + .5, T); c.lineTo(Math.round(x) + .5, H - B); c.stroke();
@@ -1257,14 +1296,14 @@ function arrow(dlt, digits = 1, unit = '', tone = 0) { // tone: 1 = up is good, 
 }
 
 /* ---------- goals (stored on this device) ---------- */
-const GOAL_FIELDS = [['steps', 'Daily steps', 'steps', '1'], ['sessionsWeek', 'Training sessions / week', 'sessions', '1'], ['cardioWeek', 'Cardio / week', 'min', '1'], ['weightGoal', 'Goal bodyweight', 'kg', '0.1']];
-const goals = () => S.meta.get('goals')?.v || {};
+const GOAL_FIELDS = [['steps', 'Daily steps', 'steps', '1'], ['sessionsWeek', 'Training sessions / week', 'sessions', '1'], ['cardioDays', 'Cardio sessions / week', 'sessions', '1'], ['cardioWeek', 'Cardio minutes / week (optional)', 'min', '1'], ['weightGoal', 'Goal bodyweight', 'kg', '0.1']];
+const goals = () => { const v = S.meta.get('goals')?.v || {}; return { ...v, cardioDays: v.cardioDays ?? 5 }; };
 function goalsSheet() {
   const g = goals(), ins = {};
   Sheet.open(el('div', {}, el('h2', {}, 'Targets'), el('p', { class: 'sub' }, 'Used for the progress rings. Leave blank for no target. Stored on this device.'),
-    el('div', { class: 'fields' }, GOAL_FIELDS.map(([k, l, u, st]) => el('label', { class: 'f' }, l, el('div', { class: 'unitin' }, ins[k] = el('input', { type: 'number', step: st, value: g[k] ?? '' }), el('span', {}, u))))),
+    el('div', { class: 'fields' }, GOAL_FIELDS.map(([k, l, u, st]) => el('label', { class: 'f' }, l, el('div', { class: 'unitin' }, ins[k] = el('input', { type: 'text', inputmode: 'decimal', value: g[k] ? String(g[k]).replace('.', ',') : '' }), el('span', {}, u))))),
     el('button', { class: 'btn primary block', style: 'margin-top:20px', onclick: async () => {
-      const v = {}; for (const [k] of GOAL_FIELDS) { const n = num(ins[k].value); if (isNum(n) && n > 0) v[k] = n; }
+      const v = {}; for (const [k] of GOAL_FIELDS) { const n = num(ins[k].value); if (isNum(n) && n > 0) v[k] = n; } if (!v.cardioDays) v.cardioDays = 0;
       await save('meta', { k: 'goals', v }, true); Sheet.close(); done('Targets saved'); render(); } }, 'Save targets')));
 }
 
@@ -1280,9 +1319,9 @@ function toast(msg, ms = 2200, action, ok) {
 /* ---------- bottom sheet (swipe down to close) ---------- */
 const Sheet = (() => {
   const root = $('#sheetRoot'), sh = root.querySelector('.sheet'), body = $('#sheetBody');
-  let onClose = null;
+  let onClose = null, finT = 0;
   function open(node, opts = {}) {
-    body.replaceChildren(node);
+    clearTimeout(finT); body.replaceChildren(node);
     root.classList.remove('hidden'); sh.classList.remove('closing'); sh.style.transform = ''; sh.scrollTop = 0;
     document.body.classList.add('sheet-open'); onClose = opts.onClose || null;
     if (opts.focus) { try { opts.focus.focus({ preventScroll: true }); if (opts.focus.select && opts.focus.value) opts.focus.select(); } catch { } }
@@ -1292,10 +1331,10 @@ const Sheet = (() => {
     if (root.classList.contains('hidden')) return;
     document.activeElement?.blur?.(); document.body.classList.remove('sheet-open');
     const fin = () => { root.classList.add('hidden'); sh.classList.remove('closing'); sh.style.transition = ''; sh.style.transform = ''; const f = onClose; onClose = null; f && f(); };
-    if (sh.style.transform) { sh.style.transition = 'transform .2s ease-in'; sh.style.transform = 'translateY(100%)'; setTimeout(fin, 200); return; }
-    sh.classList.add('closing'); setTimeout(fin, 220);
+    if (sh.style.transform) { sh.style.transition = 'transform .2s ease-in'; sh.style.transform = 'translateY(100%)'; finT = setTimeout(fin, 200); return; }
+    sh.classList.add('closing'); finT = setTimeout(fin, 220);
   }
-  root.querySelector('.sheet-backdrop').addEventListener('click', close); root.querySelector('.sheet-close').addEventListener('click', close);
+  root.querySelector('.sheet-backdrop').addEventListener('click', close); root.querySelector('.sheet-grab').addEventListener('click', close); root.querySelector('.sheet-close').addEventListener('click', close);
   let y0 = 0, t0 = 0, dy = 0, active = false;
   sh.addEventListener('touchstart', e => {
     if (e.touches.length !== 1) return;
@@ -1381,7 +1420,7 @@ const VIEWS = {}; let current = 'home'; let route = { tab: 'home', sub: '' }; le
 const ui = { range: '30', dailyDate: today(), nutDate: today(), trDate: today(), exId: null, perfEx: null, week: null, wkA: null, wkB: null, mMetric: 'weight', dbTab: 'daily', galPose: 'all', galMonth: 'all', cmpPose: 'front', cmpA: null, cmpB: null, cmpMode: 'side', cmpSync: true, upDate: today(), notesOpen: new Set(), flashEx: null, exQuery: '' };
 const TABS = [['home', 'Today', 'home'], ['training', 'Training', 'dumbbell'], ['progress', 'Progress', 'chart'], ['more', 'Profile', 'user']];
 const LEGACY = { dashboard: 'home', progression: 'training/progress', photos: 'progress/photos', weekly: 'progress/weeks', monthly: 'progress/months', database: 'more/data' };
-const SUBTITLES = { 'more/data': 'All records', 'more/backup': 'Backup & restore', 'more/export': 'Export', 'more/demo': 'Demo data', daily: 'Daily check-in' };
+const SUBTITLES = { weight: 'Bodyweight', 'more/data': 'All records', 'more/backup': 'Backup & restore', 'more/export': 'Export', 'more/demo': 'Demo data', daily: 'Daily check-in' };
 function go(v) { location.hash = v; }
 function parseRoute() {
   let h = decodeURIComponent(location.hash.slice(1)); if (!h || h.includes('=')) h = 'home';
@@ -1392,17 +1431,17 @@ function render() {
   const r = parseRoute(); route = r; current = r.tab;
   const key = r.tab + '/' + r.sub, entering = key !== lastRoute, y = window.scrollY;
   const v = $('#view'); v.replaceChildren(); VIEWS[current](v, r.sub);
-  const navTab = current === 'daily' ? 'home' : current;
+  const solo = current === 'daily' || current === 'weight', navTab = solo ? 'home' : current;
   $$('#nav a').forEach(a => { const on = a.dataset.v === navTab; a.classList.toggle('on', on); on ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'); });
-  const sub = SUBTITLES[current === 'daily' ? 'daily' : key];
+  const sub = SUBTITLES[solo ? current : key];
   $('#viewTitle').textContent = sub || TABS.find(t => t[0] === navTab)[1];
-  const parent = current === 'daily' ? 'home' : sub ? current : null;
+  const parent = solo ? 'home' : sub ? current : null;
   $('#tbBack').replaceChildren(parent ? el('button', { class: 'tb-back', 'aria-label': 'Back', onclick: () => go(parent) }, svg('chevL')) : '');
   if (entering) { v.classList.remove('enter'); void v.offsetWidth; v.classList.add('enter'); window.scrollTo(0, 0); lastRoute = key; }
   else window.scrollTo(0, y);
   animateIn(v, entering); updateBanners();
 }
-window.addEventListener('hashchange', () => { Sheet.close(); render(); });
+window.addEventListener('hashchange', () => { Sheet.close(); $('#lightbox').classList.remove('on'); render(); });
 window.addEventListener('scroll', () => $('#topbar').classList.toggle('scrolled', window.scrollY > 4), { passive: true });
 const rangeStart = () => ui.range === 'all' ? (D().rows[0]?.date || today()) : addDays(today(), -(+ui.range - 1));
 function tableEl(cols, rows, opts = {}) {
@@ -1450,10 +1489,33 @@ function numberSheet({ title, sub, value, placeholder, unit, step = '1', date = 
     isNum(value) && onClear ? el('button', { class: 'btn ghost danger block', style: 'margin-top:8px', onclick: () => onClear(dt.get()) }, svg('trash'), `Remove ${title.toLowerCase()}`) : ''), { focus: inp });
 }
 function weightSheet(date = today()) {
-  const cur = num(S.days.get(date)?.weight), last = latestWeight(addDays(date, -1));
-  numberSheet({ title: 'Bodyweight', sub: last ? `Last weigh-in: ${fmt(last.weight, 1)} kg · ${relDay(last.date)}` : 'Morning, after the bathroom, before eating.', value: cur, placeholder: last ? fmt(last.weight, 1) : '0.0', unit: 'kg', step: '0.05', date,
-    onSave: async (w, d) => { const prev = num(S.days.get(d)?.weight); await saveDay(d, { weight: w }); Sheet.close(); render(); done(`Weight saved · ${fmt(w, 1)} kg`, async () => { await saveDay(d, { weight: prev }); render(); }); },
-    onClear: async d => { const prev = num(S.days.get(d)?.weight); await saveDay(d, { weight: null }); Sheet.close(); render(); done('Weight removed', async () => { await saveDay(d, { weight: prev }); render(); }); } });
+  let d = date;
+  const last = () => latestWeight(addDays(d, -1)), cur = () => num(S.days.get(d)?.weight);
+  let val = cur() ?? last()?.weight ?? null;
+  const inp = el('input', { type: 'text', inputmode: 'decimal', autocomplete: 'off', class: 'hero-in wt-in', placeholder: '0,0', value: isNum(val) ? fmt(val, 1) : '', oninput: e => { val = num(e.target.value); } });
+  const bump = dv => { val = round((isNum(val) ? val : 70) + dv, 2); inp.value = fmt(val, val * 10 % 1 ? 2 : 1); };
+  const sb = (dv, l) => el('button', { type: 'button', class: 'btn wt-step', onclick: () => bump(dv) }, l);
+  const info = el('p', { class: 'sub' });
+  const paintInfo = () => { const l = last(), st = weightStats(); info.textContent = (l ? `Last ${kg(l.weight)} · ${relDay(l.date)}` : 'Morning, after the bathroom, before eating.') + (st ? ` · trend ${kg(st.trend, 2)}` : ''); };
+  const di = el('input', { type: 'date', value: d, max: today(), style: 'margin-top:8px', onchange: e => { if (e.target.value) pick(e.target.value); } });
+  const chips = el('div');
+  const pick = nd => { d = nd; di.value = nd; val = cur() ?? val; inp.value = isNum(val) ? fmt(val, 1) : ''; drawChips(); paintInfo(); rm.style.display = isNum(cur()) ? '' : 'none'; };
+  const drawChips = () => chips.replaceChildren(chipPick([[today(), 'Today'], [addDays(today(), -1), 'Yesterday']], d, v => v && pick(v)));
+  const saveIt = async () => {
+    const w = num(inp.value); if (!isNum(w) || w < 20 || w > 400) { inp.focus(); return; }
+    const before = weightStats()?.trend, prev = cur();
+    await saveDay(d, { weight: round(w, 2) }); Sheet.close(); render();
+    const after = weightStats()?.trend;
+    done(`${kg(w)} saved · trend ${kg(after, 2)}${isNum(before) && isNum(after) ? ` (${signed(after - before, 2)})` : ''}`, async () => { await saveDay(d, { weight: prev }); render(); });
+  };
+  const rm = el('button', { class: 'btn ghost danger block', style: 'margin-top:8px', onclick: async () => { const prev = cur(); await saveDay(d, { weight: null }); Sheet.close(); render(); done('Weight removed', async () => { await saveDay(d, { weight: prev }); render(); }); } }, svg('trash'), 'Remove this weigh-in');
+  rm.style.display = isNum(cur()) ? '' : 'none';
+  inp.addEventListener('keydown', e => e.key === 'Enter' && saveIt());
+  drawChips(); paintInfo();
+  Sheet.open(el('div', {}, el('h2', {}, 'Bodyweight'), info,
+    el('div', { class: 'wt-row' }, sb(-0.5, '−0,5'), sb(-0.1, '−0,1'), inp, sb(0.1, '+0,1'), sb(0.5, '+0,5')), el('div', { class: 'wt-unit' }, 'KG · TAP ± OR TYPE'),
+    el('div', { class: 'chip-field', style: 'margin-top:14px' }, chips, di),
+    el('button', { class: 'btn primary block', style: 'margin-top:16px', onclick: saveIt }, 'Save'), rm));
 }
 function stepsSheet(date = today()) {
   const cur = num(S.days.get(date)?.steps), g = goals().steps;
@@ -1583,23 +1645,25 @@ VIEWS.home = v => {
 
   // activity rings: steps today, sessions and cardio this week
   const ringBtn = (val, max, color, big, unitTxt, label, subTxt, fn) => el('button', { onclick: fn }, ring(val, max || (isNum(val) && val > 0 ? val : 1), `var(${color})`, 78, 8, el('b', {}, big), el('span', {}, unitTxt)), el('span', { class: 'rl' }, label, el('small', {}, subTxt)));
-  const wk0 = d.wMap.get(isoWeek(t).key), ses = wk0?.sessions || 0, cwk = wk0?.cardioMin || 0;
+  const wk0 = d.wMap.get(isoWeek(t).key), ses = wk0?.sessions || 0, cwk = wk0?.cardioMin || 0, cses = wk0?.cardioSessions || 0;
   v.append(el('div', { class: 'card' }, el('div', { class: 'card-h' }, el('span', { class: 'lbl' }, 'Activity'), el('button', { class: 'btn sm ghost', style: 'margin:-8px -8px -8px 0', onclick: goalsSheet }, svg('target'), Object.keys(G).length ? 'Targets' : 'Set targets')),
     el('div', { class: 'rings' },
       ringBtn(steps, G.steps, '--c-steps', isNum(steps) ? (steps >= 10000 ? fmt(steps / 1000, 1) + 'k' : fmt(steps)) : '—', 'steps', 'Steps today', G.steps ? `of ${fmt(G.steps)}` : 'no target', () => stepsSheet()),
       ringBtn(ses, G.sessionsWeek, '--c-train', String(ses), ses === 1 ? 'session' : 'sessions', 'Training', G.sessionsWeek ? `of ${G.sessionsWeek} this week` : 'this week', () => { ui.trDate = t; go('training'); }),
-      ringBtn(cwk, G.cardioWeek, '--c-cardio', fmt(cwk), 'min', 'Cardio', G.cardioWeek ? `of ${fmt(G.cardioWeek)} this week` : 'this week', () => cardioSheet()))));
+      G.cardioDays ? ringBtn(cses, G.cardioDays, '--c-cardio', `${cses}/${G.cardioDays}`, 'cardio', 'Cardio', `${fmt(cwk)} min this week`, () => cardioSheet()) : ringBtn(cwk, G.cardioWeek, '--c-cardio', fmt(cwk), 'min', 'Cardio', G.cardioWeek ? `of ${fmt(G.cardioWeek)} this week` : 'this week', () => cardioSheet()))));
 
-  // bodyweight
-  const lw = latestWeight(), cw = isoWeek(t), thisW = d.wMap.get(cw.key), prevW = d.wMap.get(isoWeek(addDays(cw.start, -7)).key);
-  const last30 = rowsInRange(addDays(t, -29), t), sl = slope(last30.filter(x => isNum(x.weight)).map(x => ({ x: dn(x.date), y: x.weight })));
-  const dW = thisW && prevW && isNum(thisW.weight) && isNum(prevW.weight) ? thisW.weight - prevW.weight : null;
-  v.append(sec('Bodyweight', 'Charts', () => go('progress')),
-    el('div', { class: 'card tap', onclick: () => go('progress') },
-      el('div', { class: 'row between', style: 'align-items:flex-start' },
-        el('div', {}, el('div', { class: 'big' }, fmt(lw?.weight, 1), el('small', {}, 'kg')), el('div', { class: 'xs faint', style: 'margin-top:4px' }, lw ? `${relDay(lw.date)}${G.weightGoal ? ` · goal ${fmt(G.weightGoal, 1)} kg` : ''}` : 'No weigh-in yet')),
-        el('div', { style: 'text-align:right' }, el('div', { class: 'small' }, arrow(dW, 2, 'kg')), el('div', { class: 'xs faint' }, 'week avg vs last'), el('div', { class: 'small', style: 'margin-top:6px' }, isNum(sl) ? `${signed(sl * 7, 2)} kg/wk` : '—'), el('div', { class: 'xs faint' }, '30-day trend'))),
-      el('div', { style: 'margin-top:10px' }, spark(rolling7(last30), '--c-weight'))));
+  // bodyweight (trend-first, Happy Scale style)
+  const cw = isoWeek(t), thisW = d.wMap.get(cw.key), prevW = d.wMap.get(isoWeek(addDays(cw.start, -7)).key), last30 = rowsInRange(addDays(t, -29), t);
+  const ws = weightStats(), sl = ws?.rate;
+  v.append(sec('Bodyweight', 'Details', () => go('weight')),
+    el('div', { class: 'card tap', onclick: () => go('weight') }, !ws ? emptyState('scale', 'No weigh-ins yet', 'Weigh in most mornings; the trend filters out water swings.') :
+      el('div', {},
+        el('div', { class: 'row between', style: 'align-items:flex-start' },
+          el('div', {}, el('div', { class: 'lbl' }, 'Trend'), el('div', { class: 'big' }, fmt(ws.trend, 1), el('small', {}, 'kg')), el('div', { class: 'xs faint', style: 'margin-top:4px' }, `scale ${kg(ws.scale)} · ${relDay(ws.last.date)}`)),
+          el('div', { style: 'text-align:right' }, el('div', { class: 'lbl' }, 'Rate'), el('div', { class: 'small', style: 'margin-top:4px' }, isNum(sl) ? `${signed(sl * 7, 2)} kg/wk` : '—'), el('div', { class: 'xs faint', style: 'margin-top:6px' }, isNum(ws.d7) ? `${signed(ws.d7, 2)} kg · 7 d` : ''))),
+        el('div', { style: 'margin-top:10px' }, spark(ws.tr.filter(p => p.x > dn(t) - 45).map(p => ({ x: p.x, y: p.t })), '--c-weight')),
+        el('div', { class: 'wt-pred' }, predText(ws, true)),
+        ws.pctGoal != null ? el('div', {}, el('div', { class: 'goalbar' }, el('i', { style: `width:${(ws.pctGoal * 100).toFixed(1)}%` })), el('div', { class: 'xs faint', style: 'margin-top:4px' }, `${Math.round(ws.pctGoal * 100)}% of the way from ${kg(ws.start)}`)) : '')));
 
   // this week
   const days = [...Array(7)].map((_, i) => addDays(cw.start, i));
@@ -1609,7 +1673,11 @@ VIEWS.home = v => {
       el('div', { class: 'week' }, days.map(ds => { const x = d.byDate.get(ds); return el('div', {}, 'MTWTFSS'[(dn(ds) + 3) % 7], el('i', { class: [x?.trained === true ? 'tr' : x?.hasData ? 'log' : '', ds === t ? 'now' : ''].join(' ') }, String(+ds.slice(8)))); })),
       el('div', { class: 'g2' },
         el('div', {}, el('div', { class: 'lbl' }, 'Sessions'), el('div', { class: 'mid' }, String(thisW?.sessions || 0), G.sessionsWeek ? el('small', {}, `/ ${G.sessionsWeek}`) : ''), G.sessionsWeek ? bar((thisW?.sessions || 0) / G.sessionsWeek, 'var(--c-train)', 1) : el('div', { class: 'xs' }, wDelta('sessions', 0, '', 1))),
-        el('div', {}, el('div', { class: 'lbl' }, 'Cardio'), el('div', { class: 'mid' }, fmt(thisW?.cardioMin || 0), el('small', {}, G.cardioWeek ? `/ ${fmt(G.cardioWeek)} min` : 'min')), G.cardioWeek ? bar((thisW?.cardioMin || 0) / G.cardioWeek, 'var(--c-cardio)', 1) : el('div', { class: 'xs' }, wDelta('cardioMin', 0, 'min', 1))),
+        G.cardioDays ? (() => { const n = thisW?.cardioSessions || 0, left = 6 - ((dn(t) + 3) % 7), need = Math.max(0, G.cardioDays - n);
+          return el('div', {}, el('div', { class: 'lbl' }, 'Cardio'), el('div', { class: 'mid' }, String(n), el('small', {}, `/ ${G.cardioDays}`)),
+            el('div', { class: 'cdots' }, days.map(ds => el('i', { class: (d.byDate.get(ds)?.cardioMin > 0 ? 'on' : '') + (ds === t ? ' now' : '') }))),
+            el('div', { class: 'xs ' + (need > left + 1 ? 'neg' : 'faint'), style: 'margin-top:4px' }, need ? `${need} to go · ${left + 1} day${left ? 's' : ''} left` : 'Week done ✓')); })()
+          : el('div', {}, el('div', { class: 'lbl' }, 'Cardio'), el('div', { class: 'mid' }, fmt(thisW?.cardioMin || 0), el('small', {}, G.cardioWeek ? `/ ${fmt(G.cardioWeek)} min` : 'min')), G.cardioWeek ? bar((thisW?.cardioMin || 0) / G.cardioWeek, 'var(--c-cardio)', 1) : el('div', { class: 'xs' }, wDelta('cardioMin', 0, 'min', 1))),
         el('div', {}, el('div', { class: 'lbl' }, 'Avg steps'), el('div', { class: 'mid' }, fmt(thisW?.steps)), el('div', { class: 'xs' }, wDelta('steps', 0, '', 1), el('span', { class: 'faint' }, ` · ${thisW?.stepsN || 0} days`))),
         el('div', {}, el('div', { class: 'lbl' }, 'Avg sleep'), el('div', { class: 'mid' }, fmt(thisW?.sleep, 1), el('small', {}, 'h')), el('div', { class: 'xs' }, wDelta('sleep', 1, 'h', 1), el('span', { class: 'faint' }, ` · ${thisW?.sleepN || 0} nights`))))));
 
@@ -1644,8 +1712,49 @@ VIEWS.home = v => {
     return el('div', { class: 'tiles', style: 'margin:4px 0 0' },
       tile('Avg steps', fmt(R.steps), '', `${R.stepsN} days logged`), tile('Avg weight', fmt(R.weight, 1), 'kg', `${R.weightN} weigh-ins`),
       tile('Avg sleep', fmt(R.sleep, 1), 'h', `${R.sleepN} nights`), tile('Cardio', fmt(R.cardioSessions), 'sessions', `${fmt(R.cardioMin)} min total`),
-      tile('Training', fmt(R.sessions), 'sessions'), tile('Monthly trend', isNum(sl) ? signed(sl * 30, 2) : '—', 'kg', 'linear fit, 30 days'));
+      tile('Training', fmt(R.sessions), 'sessions'), tile('Monthly trend', isNum(sl) ? signed(sl * 30, 2) : '—', 'kg', 'smoothed trend, 28 days'));
   }));
+};
+
+/* =====================================================================
+   Bodyweight (trend, prediction, history)
+   ===================================================================== */
+VIEWS.weight = v => {
+  const st = weightStats(), G = goals();
+  if (!st) { v.append(el('div', { class: 'card' }, emptyState('scale', 'No weigh-ins yet', 'Weigh in most mornings, same conditions. The trend line filters out daily water swings.', el('button', { class: 'btn primary', onclick: () => weightSheet() }, 'Log bodyweight')))); return; }
+  const tw = st.trend, dir = isNum(st.rate) ? st.rate * 7 : null;
+  v.append(el('div', { class: 'card' },
+    el('div', { class: 'lbl' }, 'Trend weight'),
+    el('div', { class: 'wt-hero' }, el('div', { class: 'big' }, fmt(tw, 1), el('small', {}, 'kg')), el('span', { class: 'small faint' }, `scale ${kg(st.scale)} · ${relDay(st.last.date)}`)),
+    el('div', { class: 'wt-kv' },
+      el('div', {}, el('span', { class: 'lbl' }, 'Rate'), el('b', {}, isNum(dir) ? signed(dir, 2) : '—'), el('span', { class: 'xs faint' }, 'kg / week')),
+      el('div', {}, el('span', { class: 'lbl' }, '7 days'), el('b', {}, isNum(st.d7) ? signed(st.d7, 2) : '—'), el('span', { class: 'xs faint' }, 'kg')),
+      el('div', {}, el('span', { class: 'lbl' }, '30 days'), el('b', {}, isNum(st.d30) ? signed(st.d30, 2) : '—'), el('span', { class: 'xs faint' }, 'kg'))),
+    el('div', { class: 'wt-pred' }, predText(st, false), isNum(st.in30) ? el('div', { class: 'xs faint', style: 'margin-top:2px' }, `Predicted in 30 days: ${kg(st.in30)}`) : ''),
+    st.pctGoal != null ? el('div', { style: 'margin-top:10px' }, el('div', { class: 'row between xs faint' }, el('span', {}, `START ${kg(st.start)}`), el('span', {}, `${Math.round(st.pctGoal * 100)}%`), el('span', {}, `GOAL ${kg(st.goal)}`)), el('div', { class: 'goalbar' }, el('i', { style: `width:${(st.pctGoal * 100).toFixed(1)}%` }))) : el('button', { class: 'btn sm ghost', style: 'margin-top:10px', onclick: goalsSheet }, svg('target'), 'Set a goal weight for a prediction'),
+    el('button', { class: 'btn primary block', style: 'margin-top:14px', onclick: () => weightSheet() }, svg('plus'), 'Log weigh-in')));
+
+  // chart: scale dots, trend line, projection, goal
+  ui.wRange = ui.wRange || '90';
+  const end = dn(today()), from = ui.wRange === 'all' ? st.tr[0].x : end - +ui.wRange;
+  const inR = st.tr.filter(p => p.x >= from);
+  let projEnd = null; const series = [
+    { name: 'Scale', points: inR.map(p => ({ x: p.x, y: p.w })), color: '--text-3', dots: true, noLine: true, r: 2.5, alpha: .7, digits: 1, unit: 'kg' },
+    { name: 'Trend', points: inR.map(p => ({ x: p.x, y: round(p.t, 2) })), color: '--c-weight', width: 2.5, digits: 2, unit: 'kg' }];
+  if (isNum(st.rate)) { const horizon = st.eta?.days ? Math.min(st.eta.days, +ui.wRange === 30 ? 30 : 120) : Math.min(30, Math.max(14, (end - from) / 4)); projEnd = Math.round(st.last.x + horizon);
+    series.push({ name: 'Projection', points: [{ x: st.last.x, y: round(st.trend, 2) }, { x: projEnd, y: round(st.trend + st.rate * (projEnd - st.last.x), 2) }], color: '--accent', dash: true, width: 2, digits: 1, unit: 'kg' }); }
+  const xEnd = Math.max(end, projEnd || end);
+  if (st.goal != null) series.push({ name: 'Goal', points: [{ x: from, y: st.goal }, { x: xEnd, y: st.goal }], color: '--good', dash: true, width: 1.25, alpha: .7, digits: 1, unit: 'kg' });
+  v.append(el('div', { class: 'card' }, el('div', { class: 'charthead' }, el('h2', {}, 'Trend'), segLocal([['30', '1M'], ['90', '3M'], ['180', '6M'], ['365', '1Y'], ['all', 'ALL']], ui.wRange, k => { ui.wRange = k; render(); }, 'sm')),
+    (() => { const host = el('div'); requestAnimationFrame(() => new LineChart(host, { series, height: 240, xDomain: [from, xEnd] })); return host; })(),
+    el('div', { class: 'xs faint', style: 'margin-top:6px' }, 'Dots = scale. Line = trend (10 % smoothing). Dashed = projection from the last 4 weeks.')));
+
+  // history
+  const list = st.tr.slice().reverse().slice(0, ui.wAll ? 400 : 14);
+  v.append(sec('Weigh-ins'), el('div', { class: 'card flat', style: 'padding:0' }, tableEl([{ label: 'Date' }, { label: 'Scale', num: 1 }, { label: 'Trend', num: 1 }, { label: 'Δ', num: 1 }],
+    list.map((p, i) => { const prev = list[i + 1]; return { cells: [fmtDate(p.date, { weekday: 'short', day: 'numeric', month: 'short' }), fmt(p.w, 1), fmt(p.t, 2), prev ? arrow(p.t - prev.t, 2, '', 0) : '—'], onclick: () => weightSheet(p.date) }; }))),
+    st.tr.length > 14 && !ui.wAll ? el('button', { class: 'btn ghost block', style: 'margin-top:8px', onclick: () => { ui.wAll = true; render(); } }, `Show all ${st.tr.length}`) : '',
+    el('div', { class: 'xs faint', style: 'margin-top:10px' }, 'Why a trend? Day-to-day scale changes are mostly water, salt, carbs and gut content; fat changes far more slowly. The smoothed line shows the direction you can act on.'));
 };
 
 /* =====================================================================
