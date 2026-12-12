@@ -1,6 +1,6 @@
 /* Orbit service worker: offline app shell. Google APIs are never cached. Bump VERSION on each deploy. */
-const VERSION = 'studydash-v14';
-const SHELL = ['./', 'index.html', 'styles.css?v=14', 'app.js?v=14', 'core.js?v=14', 'config.js', 'manifest.webmanifest',
+const VERSION = 'studydash-v15';
+const SHELL = ['./', 'index.html', 'styles.css?v=15', 'app.js?v=15', 'core.js?v=15', 'config.js', 'manifest.webmanifest',
   'icons/orbit-192.png', 'icons/orbit-512.png', 'icons/orbit-apple-touch.png'];
 
 self.addEventListener('install', e => {

@@ -457,6 +457,12 @@
       <div class="hello-s">${today.study ? `<b>${H1(today.study)}h</b> studied` : 'No study logged yet'} · <b>${tt.done}/${tt.total}</b> tasks today</div>
       ${cur || next ? `<div class="ochips">${cur ? evChip(cur, 'NOW · until ' + fmtTime(cur.end) + ' ·') : ''}${next ? evChip(next, fmtTime(next.start) + ' (in ' + inMin(next.start - now) + ') ·') : ''}</div>` : ''}</div>`;
 
+    // B · rules I live by
+    const rules = C.liveRules(state);
+    h += rules.length ? `<div class="card glass rules" data-action="open-rules"><div class="row between"><div class="card-t">RULES I LIVE BY</div><span class="faint small">EDIT ›</span></div>
+      <ol class="rules-l">${rules.map((r, i) => `<li><span class="rn">${String(i + 1).padStart(2, '0')}</span><span>${esc(r.text)}</span></li>`).join('')}</ol></div>`
+      : `<button class="card glass rules empty" data-action="open-rules"><span class="card-t">RULES I LIVE BY</span><span class="faint small">+ WRITE YOUR RULES</span></button>`;
+
     // C · overview
     const prevToday = C.dayStats(state, C.addDays(now, -7), null, now);
     const wDelta = wk.prev.productive ? (wk.total.productive - wk.prev.productive) / wk.prev.productive : null;
@@ -990,6 +996,35 @@
       <label class="f"><span>What triggered it?</span><input type="text" name="trigger" maxlength="40" placeholder="e.g. stress, friends, late night"></label>
       <label class="f"><span>Next time, if that happens, then I…</span><input type="text" name="plan" maxlength="140" value="${esc(q.plan || '')}" placeholder="If I'm at a party, then I hold a drink in my hand"></label>
       <button class="btn primary block" type="submit">LOG IT & CONTINUE</button></form>`);
+  }
+
+  /* ----- Rules I live by ----- */
+  function openRules() {
+    openSheet(() => {
+      const rs = C.liveRules(state);
+      return `<h2>Rules I live by</h2><div class="small faint" style="margin-bottom:10px">Few, short, non-negotiable. Shown at the top of Home every day.</div>
+        <div class="list">${rs.map((r, i) => `<div class="item rule-it"><span class="rn">${String(i + 1).padStart(2, '0')}</span><div class="grow" data-action="edit-rule" data-id="${esc(r.id)}"><div class="title">${esc(r.text)}</div>${r.why ? `<div class="sub">${esc(r.why)}</div>` : ''}</div>
+          ${i ? `<button class="btn sm ghost" data-action="rule-up" data-id="${esc(r.id)}" aria-label="Move up">↑</button>` : ''}</div>`).join('') || '<div class="card empty-line">No rules yet.</div>'}</div>
+        <button class="btn primary block" style="margin-top:12px" data-action="edit-rule" data-id="">+ ADD RULE</button>`;
+    });
+  }
+  function openRuleEditor(id) {
+    const r = id ? state.rules[id] : null;
+    openSheet(`<h2>${r ? 'Edit rule' : 'New rule'}</h2><form data-form="rule" data-id="${esc(id || '')}">
+      <label class="f"><span>Rule</span><input type="text" name="text" required maxlength="90" value="${esc(r ? r.text : '')}" placeholder="e.g. Never skip twice"></label>
+      <label class="f"><span>Why / what it means (optional)</span><input type="text" name="why" maxlength="160" value="${esc(r ? r.why || '' : '')}"></label>
+      <button class="btn primary block" type="submit">Save</button>
+      ${r ? `<button class="btn danger block" style="margin-top:8px" type="button" data-action="rule-delete" data-id="${esc(id)}">Delete rule</button>` : ''}</form>`);
+  }
+  function importRulesFromHash() {
+    const m = location.hash.match(/^#rules=(.+)$/); if (!m) return;
+    try {
+      const list = JSON.parse(decodeURIComponent(m[1])); const have = new Set(C.liveRules(state).map(r => r.text.trim().toLowerCase()));
+      let order = C.liveRules(state).length, n = 0;
+      commit(() => { for (const t of list) { const text = String(t).trim().slice(0, 90); if (!text || have.has(text.toLowerCase())) continue; const id = C.uid(); putRec('rules', { id, text, why: '', order: order++, createdAt: T() + n++ }); } });
+      if (n) setTimeout(() => toast(`${n} rule${n > 1 ? 's' : ''} added`), 300);
+    } catch (e) {}
+    history.replaceState(null, '', location.pathname + location.search);
   }
 
   /* ----- Inbox ----- */
@@ -1692,6 +1727,10 @@
         break;
       }
       case 'new-habit': openHabitEditor(null); break;
+      case 'open-rules': openRules(); break;
+      case 'edit-rule': openRuleEditor(d.id || null); break;
+      case 'rule-up': { const rs = C.liveRules(state), i = rs.findIndex(r => r.id === d.id); if (i > 0) { commit(() => rs.forEach((r, j) => { const o = j === i ? i - 1 : j === i - 1 ? i : j; if ((r.order ?? -1) !== o) putRec('rules', Object.assign({}, r, { order: o })); })); openRules(); } break; }
+      case 'rule-delete': if (confirm('Delete this rule?')) { commit(() => putRec('rules', Object.assign({}, state.rules[d.id], { deleted: true }))); openRules(); } break;
       case 'new-quit': openQuitEditor(null); break;
       case 'edit-quit': openQuitEditor(d.id); break;
       case 'open-quit': openQuit(d.id); break;
@@ -1850,6 +1889,12 @@
         setTimeout(() => { const i = document.querySelector('form[data-form="topic"] input'); if (i) i.focus(); }, 50);
         break;
       }
+      case 'rule': {
+        const text = (v.text || '').trim(); if (!text) return;
+        const id = f.dataset.id || C.uid(), prev = state.rules[id] || { createdAt: T(), order: C.liveRules(state).length };
+        commit(() => putRec('rules', Object.assign({}, prev, { id, text, why: (v.why || '').trim() })));
+        openRules(); break;
+      }
       case 'quit': {
         const id = f.dataset.id || C.uid(), prev = state.quits[id] || { createdAt: T(), slips: [] };
         const since = Math.min(T(), fromLocalInput(v.since) || T());
@@ -1981,6 +2026,7 @@
   }
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 
+  importRulesFromHash();
   Auth.init();
   render();
   if (Auth.valid()) runSync({ calendar: Auth.justRedirected ? true : undefined, force: true, manual: !!Auth.justRedirected });

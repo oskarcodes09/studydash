@@ -540,3 +540,11 @@ code { background: var(--panel-2); padding: 1px 5px; border-radius: 2px; font-si
 .mcamp text { font-size: 8px; fill: rgba(255,255,255,.35); font-family: inherit; }
 .mcamp.on line { stroke: var(--up); } .mcamp.on path { fill: var(--up); } .mcamp.on text { fill: var(--up); }
 .m-me { fill: var(--up); stroke: #000; stroke-width: 2; filter: drop-shadow(0 0 6px rgba(22,199,132,.8)); }
+
+/* Rules I live by */
+.rules { display: block; width: 100%; text-align: left; cursor: pointer; border-left: 2px solid var(--accent); }
+.rules.empty { display: flex; justify-content: space-between; align-items: center; }
+.rules-l { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; }
+.rules-l li { display: flex; gap: 10px; align-items: baseline; font-size: 14px; line-height: 1.35; }
+.rn { color: var(--accent); font-size: 11px; letter-spacing: .05em; min-width: 18px; }
+.rule-it { align-items: center; gap: 10px; }

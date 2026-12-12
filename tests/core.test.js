@@ -495,3 +495,15 @@ test('urge mountain climbs per urge and reaches summit', () => {
   assert.ok(C.urgeClimb(10).frac > C.urgeClimb(9).frac);
   const s = C.urgeClimb(120); assert.ok(s.summit && s.frac === 1 && s.camp === 9);
 });
+
+
+test('rules: sync with other collections, ordered, deleted hidden', () => {
+  const a = C.emptyState(), b = C.emptyState();
+  a.rules.r1 = { id: 'r1', text: 'Gym, consistently', order: 1, createdAt: 1, updatedAt: 5 };
+  b.rules.r2 = { id: 'r2', text: 'Be a better person', order: 0, createdAt: 2, updatedAt: 5 };
+  b.rules.r1 = { id: 'r1', text: 'old', order: 1, createdAt: 1, updatedAt: 2 };
+  const m = C.mergeState(a, b);
+  assert.deepStrictEqual(C.liveRules(m).map(r => r.text), ['Be a better person', 'Gym, consistently']);
+  m.rules.r2 = Object.assign({}, m.rules.r2, { deleted: true, updatedAt: 9 });
+  assert.deepStrictEqual(C.liveRules(m).map(r => r.id), ['r1']);
+});

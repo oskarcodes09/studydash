@@ -3,7 +3,7 @@
   'use strict';
 
   const DAY = 86400000;
-  const COLLECTIONS = ['subjects', 'calEvents', 'eventMeta', 'tasks', 'sessions', 'exams', 'habits', 'habitLogs', 'inbox', 'quits'];
+  const COLLECTIONS = ['subjects', 'calEvents', 'eventMeta', 'tasks', 'sessions', 'exams', 'habits', 'habitLogs', 'inbox', 'quits', 'rules'];
   const PALETTE = ['#818cf8', '#2dd4bf', '#f472b6', '#fbbf24', '#60a5fa', '#a78bfa', '#34d399', '#fb7185', '#f97316', '#22d3ee'];
   const TOPIC_STATUSES = ['not_started', 'in_progress', 'revised', 'needs_revision'];
 
@@ -44,7 +44,7 @@
       habits: {},    // id -> habit definition
       habitLogs: {}, // 'habitId|YYYY-MM-DD' -> completion (deleted:true = unchecked)
       inbox: {},     // id -> someday / personal reminder
-      quits: {},     // id -> things you're quitting: {name, since, goalDays, slips[], longestMs}
+      quits: {}, rules: {},     // id -> things you're quitting: {name, since, goalDays, slips[], longestMs}
       timer: null,   // {subjectId, taskRef, startedAt} or null
       timerUpdatedAt: 0,
       meta: { lastCalendarSync: 0 }
@@ -638,6 +638,7 @@
      Relapse-prevention informed (Marlatt): a slip (lapse) is logged, not a wipe-out. The streak restarts,
      but clean days, money/time saved and urges beaten are kept, so one slip stays one data point. */
   const QUIT_STEPS = [1, 3, 7, 14, 30, 60, 90, 180, 365];
+  function liveRules(state) { return Object.values(state.rules || {}).filter(r => !r.deleted && (r.text || '').trim()).sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || (a.createdAt || 0) - (b.createdAt || 0)); }
   function liveQuits(state) { return Object.values(state.quits || {}).filter(q => !q.deleted).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0)); }
   const slipTimes = q => (q.slips || []).map(x => typeof x === 'number' ? x : x.at).filter(Boolean).sort((a, b) => a - b);
   function quitStart(q) { return q.startedAt || Math.min(q.since || Date.now(), ...slipTimes(q).map(t => t - 1), q.createdAt || Infinity); }
@@ -771,7 +772,7 @@
     sessionKind, taskCategory, sessionCategory, taskMs, taskTimeById, tasksDoneIn, dayStats, weekStats, monthStats, activeDaySet, ENERGY, STAGE_E, MOON_E, milestones,
     habitStartDay: habitStart, dayKey, fromDayKey, POINTS, STAGES, MOONS, liveHabits, habitLog, habitLogs, habitScheduledOn, weekCount, habitConsistency, levelUpReady, growth,
     habitExpected, habitDay, heatLevel, habitHeatmap, habitStreaks,
-    QUIT_STEPS, URGE_CAMPS, urgeClimb, liveQuits, quitStats, quitReset, quitUrge, quitStart,
+    liveRules, QUIT_STEPS, URGE_CAMPS, urgeClimb, liveQuits, quitStats, quitReset, quitUrge, quitStart,
     liveInbox, inboxReviewDue, AUTO_K, SRBAI, MAX_FORMING, estAutomaticity, habitPhase, autoCheckDue, srbaiScore, newHabitReadiness
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
