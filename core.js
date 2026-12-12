@@ -661,6 +661,15 @@
       saved: (q.costPerDay || 0) * cleanDays, minutesBack: (q.minPerDay || 0) * cleanDays, urgesBeaten: beaten, urgesTotal: urges.length,
       triggers: Object.entries(trig).sort((a, b) => b[1] - a[1]).slice(0, 4) };
   }
+  /* Urge mountain: each urge ridden out is a mastery experience (self-efficacy). Height only goes up. */
+  const URGE_CAMPS = [1, 3, 5, 10, 20, 35, 50, 75, 100];
+  function urgeClimb(n) {
+    n = Math.max(0, n || 0); const L = URGE_CAMPS.length;
+    const camp = URGE_CAMPS.filter(c => n >= c).length;
+    if (camp >= L) return { n, camp, next: null, toNext: 0, frac: 1, summit: true };
+    const lo = camp ? URGE_CAMPS[camp - 1] : 0, hi = URGE_CAMPS[camp];
+    return { n, camp, next: hi, toNext: hi - n, frac: (camp + (n - lo) / (hi - lo)) / L, summit: false };
+  }
   /** Log a slip: the streak restarts, everything else is kept. */
   function quitReset(q, nowT, trigger) {
     nowT = nowT || Date.now();
@@ -762,7 +771,7 @@
     sessionKind, taskCategory, sessionCategory, taskMs, taskTimeById, tasksDoneIn, dayStats, weekStats, monthStats, activeDaySet, ENERGY, STAGE_E, MOON_E, milestones,
     habitStartDay: habitStart, dayKey, fromDayKey, POINTS, STAGES, MOONS, liveHabits, habitLog, habitLogs, habitScheduledOn, weekCount, habitConsistency, levelUpReady, growth,
     habitExpected, habitDay, heatLevel, habitHeatmap, habitStreaks,
-    QUIT_STEPS, liveQuits, quitStats, quitReset, quitUrge, quitStart,
+    QUIT_STEPS, URGE_CAMPS, urgeClimb, liveQuits, quitStats, quitReset, quitUrge, quitStart,
     liveInbox, inboxReviewDue, AUTO_K, SRBAI, MAX_FORMING, estAutomaticity, habitPhase, autoCheckDue, srbaiScore, newHabitReadiness
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

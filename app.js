@@ -933,12 +933,38 @@
           <div class="progress big"><span style="width:${(st.stepPct * 100).toFixed(1)}%;background:var(--up)"></span></div><div class="qladder">${ladder}</div></div>
         ${st.goalMs ? `<div class="row between small" style="margin-top:8px"><span>${q.goalDays}-DAY GOAL</span><span class="${st.reached ? 'up' : 'faint'}">${st.reached ? 'REACHED ✓' : Math.ceil(st.left / C.DAY) + ' DAYS TO GO'}</span></div>` : ''}
         <div class="statgrid"><div><span>CLEAN DAYS</span><b>${st.cleanDays}${st.totalDays ? `<small class="faint">/${st.totalDays}</small>` : ''}</b></div>${st.window ? `<div><span>LAST ${st.window}D</span><b>${Math.round(st.clean30 / st.window * 100)}%</b></div>` : ''}<div><span>URGES BEATEN</span><b>${st.urgesBeaten}</b></div><div><span>LONGEST</span><b>${fmtElapsed(st.longest)}</b></div>${gains}</div>
+        ${urgeMountain(st.urgesBeaten)}
         ${q.plan ? `<div class="card small" style="margin-top:10px"><span class="faint">YOUR PLAN · </span>${esc(q.plan)}</div>` : ''}
         ${st.triggers.length ? `<div class="small" style="margin-top:10px"><span class="faint">TOP TRIGGERS · </span>${st.triggers.map(([t, n]) => `${esc(t)} <span class="faint">×${n}</span>`).join(' · ')}</div>` : ''}
         <button class="btn primary block" style="margin-top:14px" data-action="quit-urge" data-id="${esc(id)}">I HAVE AN URGE</button>
         <div class="btns"><button class="btn sm" data-action="quit-slip" data-id="${esc(id)}">I SLIPPED</button><button class="btn sm ghost" data-action="edit-quit" data-id="${esc(id)}">EDIT</button><button class="btn sm danger" data-action="quit-delete" data-id="${esc(id)}">DELETE</button></div>
         <div class="small faint" style="margin-top:8px">A slip restarts the streak, not your progress. Clean days, money and urges beaten all stay.</div>`;
     });
+  }
+  /* Urge mountain */
+  const TRAIL = [[60,142],[230,125],[125,105],[250,88],[150,75],[238,62],[172,50],[216,38],[192,28],[200,18]];
+  function trailAt(f) {
+    const seg = []; let tot = 0;
+    for (let i = 1; i < TRAIL.length; i++) { const l = Math.hypot(TRAIL[i][0] - TRAIL[i-1][0], TRAIL[i][1] - TRAIL[i-1][1]); seg.push(l); tot += l; }
+    let d = Math.max(0, Math.min(1, f)) * tot; const pts = [TRAIL[0]];
+    for (let i = 0; i < seg.length; i++) {
+      if (d <= seg[i]) { const t = seg[i] ? d / seg[i] : 0, a = TRAIL[i], b = TRAIL[i+1]; const p = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]; pts.push(p); return { p, pts }; }
+      d -= seg[i]; pts.push(TRAIL[i+1]);
+    }
+    return { p: TRAIL[TRAIL.length - 1], pts };
+  }
+  function urgeMountain(n) {
+    const c = C.urgeClimb(n), L = C.URGE_CAMPS.length, me = trailAt(c.frac), P = a => a.map(x => x[0].toFixed(1) + ',' + x[1].toFixed(1)).join(' ');
+    const camps = C.URGE_CAMPS.map((k, i) => { const q = trailAt((i + 1) / L).p, on = n >= k; return `<g class="mcamp ${on ? 'on' : ''}"><line x1="${q[0].toFixed(1)}" y1="${q[1].toFixed(1)}" x2="${q[0].toFixed(1)}" y2="${(q[1]-9).toFixed(1)}"/><path d="M${q[0].toFixed(1)} ${(q[1]-9).toFixed(1)}l6 2.5-6 2.5z"/><text x="${(q[0]+8).toFixed(1)}" y="${(q[1]-3).toFixed(1)}">${k}</text></g>`; }).join('');
+    return `<div class="card mtn"><div class="row between small"><span>URGE MOUNTAIN</span><span class="faint">${c.summit ? 'SUMMIT ✓' : `CAMP ${c.camp}/${L}`}</span></div>
+      <svg viewBox="0 0 320 150" role="img" aria-label="${n} urges beaten">
+        <polygon class="m-back" points="0,150 40,118 85,128 140,80 175,100 205,150"/>
+        <polygon class="m-main" points="0,150 70,95 110,110 200,15 260,70 290,60 320,150"/>
+        <polygon class="m-snow" points="200,15 186,30 194,28 200,34 207,27 214,31"/>
+        <polyline class="m-trail" points="${P(TRAIL)}"/>
+        <polyline class="m-done" points="${P(me.pts)}"/>${camps}
+        <circle class="m-me" cx="${me.p[0].toFixed(1)}" cy="${me.p[1].toFixed(1)}" r="5"/></svg>
+      <div class="small"><b class="up">${n}</b> URGE${n === 1 ? '' : 'S'} RIDDEN OUT${c.summit ? ' — top of the mountain' : ` · <span class="faint">${c.toNext} more to camp ${c.camp + 1}</span>`}</div></div>`;
   }
   let urgeStart = 0;
   function openUrge(id) {
@@ -1833,8 +1859,8 @@
       case 'urge': {
         const q = state.quits[f.dataset.id]; if (!q) break;
         commit(() => putRec('quits', C.quitUrge(q, 'passed', T() - urgeStart, (v.trigger || '').trim(), T())));
-        const n = C.quitStats(state.quits[f.dataset.id], T()).urgesBeaten;
-        closeSheet(); toast(`✓ Urge beaten — ${n} so far. Each one makes the next easier to ride.`); break;
+        const n = C.quitStats(state.quits[f.dataset.id], T()).urgesBeaten, camp = C.URGE_CAMPS.indexOf(n);
+        closeSheet(); toast(camp >= 0 ? (camp === C.URGE_CAMPS.length - 1 ? '⛰ SUMMIT — 100 urges ridden out' : `⛰ Camp ${camp + 1} reached — ${n} urges ridden out`) : `✓ Urge beaten — ${n}. One step up the mountain.`); break;
       }
       case 'slip': {
         const q = state.quits[f.dataset.id]; if (!q) break;

@@ -487,3 +487,11 @@ test('quit psychology: slip keeps clean days/savings, urges beaten, milestones, 
   const legacy = C.quitStats({ since: now - 864e5, slips: [now - 864e5], createdAt: now - 5 * 864e5 }, now);
   assert.strictEqual(legacy.slips, 1);
 });
+
+
+test('urge mountain climbs per urge and reaches summit', () => {
+  assert.deepStrictEqual([C.urgeClimb(0).camp, C.urgeClimb(0).frac, C.urgeClimb(0).next], [0, 0, 1]);
+  const c = C.urgeClimb(4); assert.strictEqual(c.camp, 2); assert.strictEqual(c.toNext, 1); assert.ok(Math.abs(c.frac - 2.5 / 9) < 1e-9);
+  assert.ok(C.urgeClimb(10).frac > C.urgeClimb(9).frac);
+  const s = C.urgeClimb(120); assert.ok(s.summit && s.frac === 1 && s.camp === 9);
+});

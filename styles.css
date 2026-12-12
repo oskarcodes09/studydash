@@ -528,3 +528,15 @@ code { background: var(--panel-2); padding: 1px 5px; border-radius: 2px; font-si
 .qchips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .qchip { display: inline-flex; gap: 8px; align-items: baseline; padding: 7px 11px; border: 1px solid rgba(22,199,132,.35); background: var(--panel); border-radius: 30px; font-size: 11px; cursor: pointer; letter-spacing: .04em; }
 .qchip b { color: var(--up); font-size: 12px; }
+
+.mtn { margin-top: 10px; }
+.mtn svg { display: block; width: 100%; height: auto; margin: 6px 0; stroke: none; fill: none; }
+.m-back { fill: #15171b; }
+.m-main { fill: #1d2025; stroke: rgba(255,255,255,.16); stroke-width: 1; stroke-linejoin: round; }
+.m-snow { fill: rgba(255,255,255,.35); }
+.m-trail { fill: none; stroke: rgba(255,255,255,.18); stroke-width: 1.5; stroke-dasharray: 3 4; stroke-linejoin: round; }
+.m-done { fill: none; stroke: var(--up); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+.mcamp line { stroke: rgba(255,255,255,.25); stroke-width: 1; } .mcamp path { fill: rgba(255,255,255,.25); }
+.mcamp text { font-size: 8px; fill: rgba(255,255,255,.35); font-family: inherit; }
+.mcamp.on line { stroke: var(--up); } .mcamp.on path { fill: var(--up); } .mcamp.on text { fill: var(--up); }
+.m-me { fill: var(--up); stroke: #000; stroke-width: 2; filter: drop-shadow(0 0 6px rgba(22,199,132,.8)); }
