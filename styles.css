@@ -511,6 +511,20 @@ code { background: var(--panel-2); padding: 1px 5px; border-radius: 2px; font-si
 .item.quit { padding: 12px; }
 .qcount { flex: none; font-size: 17px; font-weight: 700; color: var(--up); letter-spacing: -.01em; }
 .qbig { text-align: center; font-size: 34px; font-weight: 700; color: var(--up); letter-spacing: -.02em; margin: 18px 0 4px; }
+.qladder { display: flex; gap: 4px; margin-top: 8px; flex-wrap: wrap; }
+.qstep { font-size: 10px; padding: 3px 6px; border: 1px solid var(--line, rgba(255,255,255,.12)); border-radius: 4px; color: var(--faint, #777); letter-spacing: .04em; }
+.qstep.on { color: var(--up); border-color: rgba(22,199,132,.5); }
+.qstep.next { color: var(--text, #eee); border-style: dashed; }
+.statgrid b small { font-size: 11px; font-weight: 400; }
+.breath { position: relative; width: 120px; height: 120px; margin: 18px auto 4px; display: grid; place-items: center; }
+.breath-dot { position: absolute; inset: 0; border-radius: 50%; border: 2px solid var(--up); background: rgba(22,199,132,.08); animation: breath 10s ease-in-out infinite; }
+.breath-t { position: relative; font-size: 11px; letter-spacing: .15em; }
+.breath-t span { position: absolute; transform: translate(-50%,-50%); animation: breathT 10s infinite; }
+.breath-t .out { animation-name: breathT2; }
+@keyframes breath { 0% { transform: scale(.55); } 40% { transform: scale(1); } 100% { transform: scale(.55); } }
+@keyframes breathT { 0%, 39% { opacity: 1; } 40%, 100% { opacity: 0; } }
+@keyframes breathT2 { 0%, 39% { opacity: 0; } 40%, 100% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .breath-dot, .breath-t span { animation: none; } .breath-t .out { opacity: 0; } }
 .qchips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .qchip { display: inline-flex; gap: 8px; align-items: baseline; padding: 7px 11px; border: 1px solid rgba(22,199,132,.35); background: var(--panel); border-radius: 30px; font-size: 11px; cursor: pointer; letter-spacing: .04em; }
 .qchip b { color: var(--up); font-size: 12px; }

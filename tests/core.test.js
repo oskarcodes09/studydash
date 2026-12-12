@@ -463,3 +463,27 @@ test('quit counters: elapsed, goal countdown, reset keeps longest, syncs', () =>
   const b = C.emptyState(); b.quits.v = Object.assign({}, r, { updatedAt: 5 });
   assert.strictEqual(C.mergeState(s, b).quits.v.slips.length, 1);
 });
+
+
+test('quit psychology: slip keeps clean days/savings, urges beaten, milestones, triggers', () => {
+  const now = Date.parse('2026-12-12T08:00:00');
+  let q = { id: 'v', name: 'Vaping', since: Date.parse('2026-11-12T08:00:00'), startedAt: Date.parse('2026-11-12T08:00:00'), costPerDay: 2, minPerDay: 20, createdAt: 1 };
+  let st = C.quitStats(q, now);
+  assert.deepStrictEqual([st.totalDays, st.cleanDays, st.clean30, st.days], [30, 30, 30, 30]);
+  assert.strictEqual(st.saved, 60);
+  assert.strictEqual(st.nextStep, 60);
+  q = C.quitUrge(q, 'passed', 6 * 60e3, 'after school', now - 3 * 864e5);
+  q = C.quitUrge(q, 'passed', 4 * 60e3, 'After school', now - 2 * 864e5);
+  q = C.quitReset(q, Date.parse('2026-12-09T20:00:00'), 'party');
+  st = C.quitStats(q, now);
+  assert.strictEqual(st.days, 2, 'streak restarted after slip');
+  assert.deepStrictEqual([st.cleanDays, st.clean30], [29, 29], 'one slip day removes one clean day, not all');
+  assert.strictEqual(st.saved, 58);
+  assert.strictEqual(st.urgesBeaten, 2);
+  assert.deepStrictEqual(st.triggers[0], ['after school', 2]);
+  assert.ok(st.reachedSteps.includes(14), 'longest stretch keeps earlier milestones');
+  assert.strictEqual(st.nextStep, 3);
+  // legacy numeric slips still work
+  const legacy = C.quitStats({ since: now - 864e5, slips: [now - 864e5], createdAt: now - 5 * 864e5 }, now);
+  assert.strictEqual(legacy.slips, 1);
+});

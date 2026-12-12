@@ -634,19 +634,44 @@
     return { ready, forming, busy: busy.map(x => x.h), waitDays, max: MAX_FORMING };
   }
 
-  /* ---------- Quitting (simple counters) ---------- */
+  /* ---------- Quitting ----------
+     Relapse-prevention informed (Marlatt): a slip (lapse) is logged, not a wipe-out. The streak restarts,
+     but clean days, money/time saved and urges beaten are kept, so one slip stays one data point. */
+  const QUIT_STEPS = [1, 3, 7, 14, 30, 60, 90, 180, 365];
   function liveQuits(state) { return Object.values(state.quits || {}).filter(q => !q.deleted).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0)); }
+  const slipTimes = q => (q.slips || []).map(x => typeof x === 'number' ? x : x.at).filter(Boolean).sort((a, b) => a - b);
+  function quitStart(q) { return q.startedAt || Math.min(q.since || Date.now(), ...slipTimes(q).map(t => t - 1), q.createdAt || Infinity); }
   function quitStats(q, nowT) {
     nowT = nowT || Date.now();
-    const elapsed = Math.max(0, nowT - (q.since || nowT)), goalMs = (q.goalDays || 0) * DAY;
-    return { elapsed, days: Math.floor(elapsed / DAY), longest: Math.max(q.longestMs || 0, elapsed), slips: (q.slips || []).length,
-      goalMs, left: goalMs ? Math.max(0, goalMs - elapsed) : null, pct: goalMs ? Math.min(1, elapsed / goalMs) : null, reached: goalMs ? elapsed >= goalMs : false };
+    const elapsed = Math.max(0, nowT - (q.since || nowT)), goalMs = (q.goalDays || 0) * DAY, slips = slipTimes(q);
+    const start = quitStart(q), startDay = startOfDay(start), today = startOfDay(nowT);
+    const slipDays = new Set(slips.map(t => dayKey(t)));
+    // whole days since the quit started (the start day counts from the quit moment)
+    const totalDays = Math.max(0, Math.round((today - startDay) / DAY));
+    let cleanDays = 0; for (let d = startDay; d < today; d = addDays(d, 1)) if (!slipDays.has(dayKey(d))) cleanDays++;
+    const window = Math.min(30, totalDays); let clean30 = 0;
+    for (let i = 1; i <= window; i++) if (!slipDays.has(dayKey(addDays(today, -i)))) clean30++;
+    const streakDays = elapsed / DAY, next = QUIT_STEPS.find(x => x > streakDays) || null, prev = [...QUIT_STEPS].reverse().find(x => x <= streakDays) || 0;
+    const urges = (q.urges || []), beaten = urges.filter(u => u.outcome === 'passed').length;
+    const trig = {}; for (const t of [...urges.map(u => u.trigger), ...(q.slips || []).map(x => x && x.trigger)]) { const k = (t || '').trim().toLowerCase(); if (k) trig[k] = (trig[k] || 0) + 1; }
+    return { elapsed, days: Math.floor(streakDays), longest: Math.max(q.longestMs || 0, elapsed), slips: slips.length,
+      goalMs, left: goalMs ? Math.max(0, goalMs - elapsed) : null, pct: goalMs ? Math.min(1, elapsed / goalMs) : null, reached: goalMs ? elapsed >= goalMs : false,
+      totalDays, cleanDays, clean30, window, nextStep: next, prevStep: prev, toNext: next ? next * DAY - elapsed : 0, stepPct: next ? (streakDays - prev) / (next - prev) : 1,
+      reachedSteps: QUIT_STEPS.filter(x => x <= Math.max(streakDays, (q.longestMs || 0) / DAY)),
+      saved: (q.costPerDay || 0) * cleanDays, minutesBack: (q.minPerDay || 0) * cleanDays, urgesBeaten: beaten, urgesTotal: urges.length,
+      triggers: Object.entries(trig).sort((a, b) => b[1] - a[1]).slice(0, 4) };
   }
-  /** A slip restarts the counter; the longest stretch is kept. */
-  function quitReset(q, nowT) {
+  /** Log a slip: the streak restarts, everything else is kept. */
+  function quitReset(q, nowT, trigger) {
     nowT = nowT || Date.now();
     const st = quitStats(q, nowT);
-    return Object.assign({}, q, { since: nowT, longestMs: st.longest, slips: (q.slips || []).concat(nowT) });
+    return Object.assign({}, q, { startedAt: quitStart(q), since: nowT, longestMs: st.longest, slips: (q.slips || []).concat({ at: nowT, trigger: trigger || '' }) });
+  }
+  function quitUrge(q, outcome, durMs, trigger, nowT) {
+    nowT = nowT || Date.now();
+    const u = { at: nowT, outcome, durMs: durMs || 0, trigger: trigger || '' };
+    const out = Object.assign({}, q, { urges: (q.urges || []).concat(u) });
+    return outcome === 'slipped' ? quitReset(out, nowT, trigger) : out;
   }
 
   /* ---------- Inbox (someday) ---------- */
@@ -737,7 +762,7 @@
     sessionKind, taskCategory, sessionCategory, taskMs, taskTimeById, tasksDoneIn, dayStats, weekStats, monthStats, activeDaySet, ENERGY, STAGE_E, MOON_E, milestones,
     habitStartDay: habitStart, dayKey, fromDayKey, POINTS, STAGES, MOONS, liveHabits, habitLog, habitLogs, habitScheduledOn, weekCount, habitConsistency, levelUpReady, growth,
     habitExpected, habitDay, heatLevel, habitHeatmap, habitStreaks,
-    liveQuits, quitStats, quitReset,
+    QUIT_STEPS, liveQuits, quitStats, quitReset, quitUrge, quitStart,
     liveInbox, inboxReviewDue, AUTO_K, SRBAI, MAX_FORMING, estAutomaticity, habitPhase, autoCheckDue, srbaiScore, newHabitReadiness
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

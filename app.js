@@ -890,15 +890,21 @@
     if (secs) return (d ? d + 'd ' : '') + pad(h) + 'h ' + pad(m) + 'm ' + pad(s % 60) + 's';
     return d ? `${d}d ${pad(h)}h` : `${h}h ${pad(m)}m`;
   }
+  const STEP_NAME = d => d >= 365 ? (d / 365) + ' YEAR' : d >= 30 ? (d / 30) + (d === 30 ? ' MONTH' : ' MONTHS') : d >= 7 ? (d / 7) + (d === 7 ? ' WEEK' : ' WEEKS') : d + (d === 1 ? ' DAY' : ' DAYS');
+  const qeur = n => '€' + (Math.round(n * 100) / 100).toFixed(n >= 100 ? 0 : 2).replace('.', ',');
+  const hrs = m => m >= 60 ? (Math.round(m / 6) / 10).toString().replace('.', ',') + 'h' : Math.round(m) + 'm';
+  const num = v => { const n = parseFloat(String(v || '').replace(',', '.')); return isFinite(n) && n > 0 ? n : 0; };
   function quitsSection() {
     const qs = C.liveQuits(state);
     let h = `<div class="section-t">QUITTING<span class="grow"></span><button class="btn sm ghost" data-action="new-quit">${ICON.plus} QUIT</button></div>`;
     if (!qs.length) return h + `<div class="card empty-line" style="text-align:left">Something you want to stop? Add it and watch the clock run.</div>`;
     return h + `<div class="list">${qs.map(q => {
       const st = C.quitStats(q, T());
+      const sub = st.nextStep ? `NEXT: ${STEP_NAME(st.nextStep)} · ${fmtElapsed(st.toNext)} TO GO` : `ALL MILESTONES ✓`;
+      const extra = [st.window >= 3 && st.slips ? `${st.clean30}/${st.window} CLEAN DAYS` : '', st.urgesBeaten ? `${st.urgesBeaten} URGES BEATEN` : '', q.costPerDay ? qeur(st.saved) + ' KEPT' : ''].filter(Boolean).join(' · ');
       return `<div class="item quit" data-action="open-quit" data-id="${esc(q.id)}"><div class="grow"><div class="title">${esc(q.name)}</div>
-        <div class="sub">${st.goalMs ? (st.reached ? `<span class="up">${q.goalDays}-DAY GOAL REACHED ✓</span>` : `${Math.ceil(st.left / C.DAY)} DAYS TO ${q.goalDays}-DAY GOAL`) : `SINCE ${esc(fmtDate(q.since, { day: 'numeric', month: 'short' }).toUpperCase())}`}</div>
-        ${st.goalMs ? `<div class="progress" style="margin-top:6px"><span style="width:${(st.pct * 100).toFixed(1)}%;background:var(--up)"></span></div>` : ''}</div>
+        <div class="sub">${sub}${extra ? `<br>${extra}` : ''}</div>
+        <div class="progress" style="margin-top:6px"><span style="width:${(st.stepPct * 100).toFixed(1)}%;background:var(--up)"></span></div></div>
         <div class="qcount" data-since="${q.since}">${fmtElapsed(st.elapsed)}</div></div>`;
     }).join('')}</div>`;
   }
@@ -907,22 +913,57 @@
     openSheet(`<h2>${q ? 'Edit' : 'Quit something'}</h2><form data-form="quit" data-id="${esc(id || '')}">
       <label class="f"><span>What are you quitting?</span><input type="text" name="name" required maxlength="60" value="${esc(q ? q.name : '')}" placeholder="e.g. Vaping, energy drinks, doomscrolling"></label>
       <label class="f"><span>Quit since</span><input type="datetime-local" name="since" required value="${esc(toLocalInput(q ? q.since : T()))}"></label>
-      <label class="f"><span>Goal (optional)</span><select name="goalDays">${[[0, 'No goal — just count'], [1, '1 day'], [3, '3 days'], [7, '1 week'], [14, '2 weeks'], [30, '30 days'], [60, '60 days'], [90, '90 days'], [180, '6 months'], [365, '1 year']].map(([v, l]) => `<option value="${v}" ${(q ? q.goalDays || 0 : 30) === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
-      <label class="f"><span>Why (optional, shown when you open it)</span><input type="text" name="why" maxlength="120" value="${esc(q ? q.why || '' : '')}" placeholder="e.g. better sleep, save money"></label>
+      <label class="f"><span>Why (shown every time you open it)</span><input type="text" name="why" maxlength="120" value="${esc(q ? q.why || '' : '')}" placeholder="e.g. better sleep, clear head for studying"></label>
+      <label class="f"><span>If-then plan for an urge</span><input type="text" name="plan" maxlength="140" value="${esc(q ? q.plan || '' : '')}" placeholder="If I get the urge, then I drink water and walk 5 min"></label>
+      <div class="row" style="gap:8px"><label class="f grow"><span>Cost per day € (optional)</span><input type="text" inputmode="decimal" name="costPerDay" value="${esc(q && q.costPerDay ? String(q.costPerDay).replace('.', ',') : '')}" placeholder="e.g. 2,50"></label>
+      <label class="f grow"><span>Minutes per day (optional)</span><input type="text" inputmode="numeric" name="minPerDay" value="${esc(q && q.minPerDay ? q.minPerDay : '')}" placeholder="e.g. 45"></label></div>
+      <label class="f"><span>Extra goal (optional — milestones are automatic)</span><select name="goalDays">${[[0, 'None'], [7, '1 week'], [14, '2 weeks'], [30, '30 days'], [60, '60 days'], [90, '90 days'], [180, '6 months'], [365, '1 year']].map(([v, l]) => `<option value="${v}" ${(q ? q.goalDays || 0 : 0) === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
       <button class="btn primary block" type="submit">${q ? 'Save' : 'Start counting'}</button></form>`);
   }
   function openQuit(id) {
     openSheet(() => {
       const q = state.quits[id]; if (!q || q.deleted) return null;
       const st = C.quitStats(q, T());
+      const ladder = C.QUIT_STEPS.map(d => `<span class="qstep ${st.reachedSteps.includes(d) ? 'on' : ''} ${d === st.nextStep ? 'next' : ''}">${d >= 30 ? Math.round(d / 30) + 'M' : d >= 7 ? d / 7 + 'W' : d + 'D'}</span>`).join('').replace('12M', '1Y');
+      const gains = [q.costPerDay ? `<div><span>MONEY KEPT</span><b>${qeur(st.saved)}</b></div>` : '', q.minPerDay ? `<div><span>TIME BACK</span><b>${hrs(st.minutesBack)}</b></div>` : ''].join('');
       return `<h2>${esc(q.name)}</h2>${q.why ? `<div class="identity">${esc(q.why)}</div>` : ''}
         <div class="qbig" data-since="${q.since}" data-secs="1">${fmtElapsed(st.elapsed, true)}</div>
-        <div class="small faint" style="text-align:center">SINCE ${esc(fmtDate(q.since, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }).toUpperCase())} ${fmtTime(q.since)}</div>
-        ${st.goalMs ? `<div class="card" style="margin-top:14px"><div class="row between small"><span>${q.goalDays}-DAY GOAL</span><span class="${st.reached ? 'up' : 'faint'}">${st.reached ? 'REACHED ✓' : Math.ceil(st.left / C.DAY) + ' DAYS TO GO'}</span></div><div class="progress big"><span style="width:${(st.pct * 100).toFixed(1)}%;background:var(--up)"></span></div></div>` : ''}
-        <div class="statgrid"><div><span>LONGEST</span><b>${fmtElapsed(st.longest)}</b></div><div><span>RESETS</span><b>${st.slips}</b></div><div><span>STARTED</span><b>${esc(fmtDate(q.createdAt || q.since, { day: 'numeric', month: 'short' }))}</b></div></div>
-        <div class="btns"><button class="btn" data-action="quit-reset" data-id="${esc(id)}">RESET COUNTER</button><button class="btn sm ghost" data-action="edit-quit" data-id="${esc(id)}">EDIT</button><button class="btn sm danger" data-action="quit-delete" data-id="${esc(id)}">DELETE</button></div>
-        <div class="small faint" style="margin-top:8px">Slipped? Reset and keep going — your longest stretch stays saved.</div>`;
+        <div class="small faint" style="text-align:center">CURRENT STREAK · SINCE ${esc(fmtDate(q.since, { weekday: 'short', day: 'numeric', month: 'short' }).toUpperCase())} ${fmtTime(q.since)}</div>
+        <div class="card" style="margin-top:14px"><div class="row between small"><span>${st.nextStep ? 'NEXT: ' + STEP_NAME(st.nextStep) : 'ALL MILESTONES REACHED'}</span><span class="faint">${st.nextStep ? fmtElapsed(st.toNext) + ' TO GO' : '✓'}</span></div>
+          <div class="progress big"><span style="width:${(st.stepPct * 100).toFixed(1)}%;background:var(--up)"></span></div><div class="qladder">${ladder}</div></div>
+        ${st.goalMs ? `<div class="row between small" style="margin-top:8px"><span>${q.goalDays}-DAY GOAL</span><span class="${st.reached ? 'up' : 'faint'}">${st.reached ? 'REACHED ✓' : Math.ceil(st.left / C.DAY) + ' DAYS TO GO'}</span></div>` : ''}
+        <div class="statgrid"><div><span>CLEAN DAYS</span><b>${st.cleanDays}${st.totalDays ? `<small class="faint">/${st.totalDays}</small>` : ''}</b></div>${st.window ? `<div><span>LAST ${st.window}D</span><b>${Math.round(st.clean30 / st.window * 100)}%</b></div>` : ''}<div><span>URGES BEATEN</span><b>${st.urgesBeaten}</b></div><div><span>LONGEST</span><b>${fmtElapsed(st.longest)}</b></div>${gains}</div>
+        ${q.plan ? `<div class="card small" style="margin-top:10px"><span class="faint">YOUR PLAN · </span>${esc(q.plan)}</div>` : ''}
+        ${st.triggers.length ? `<div class="small" style="margin-top:10px"><span class="faint">TOP TRIGGERS · </span>${st.triggers.map(([t, n]) => `${esc(t)} <span class="faint">×${n}</span>`).join(' · ')}</div>` : ''}
+        <button class="btn primary block" style="margin-top:14px" data-action="quit-urge" data-id="${esc(id)}">I HAVE AN URGE</button>
+        <div class="btns"><button class="btn sm" data-action="quit-slip" data-id="${esc(id)}">I SLIPPED</button><button class="btn sm ghost" data-action="edit-quit" data-id="${esc(id)}">EDIT</button><button class="btn sm danger" data-action="quit-delete" data-id="${esc(id)}">DELETE</button></div>
+        <div class="small faint" style="margin-top:8px">A slip restarts the streak, not your progress. Clean days, money and urges beaten all stay.</div>`;
     });
+  }
+  let urgeStart = 0;
+  function openUrge(id) {
+    const q = state.quits[id]; if (!q) return;
+    urgeStart = T();
+    openSheet(`<h2>Ride the wave</h2>
+      <div class="small" style="text-align:center">Urges rise, peak and fade. Don't fight it — watch it.<br><span class="faint">Breathe with the circle. Most urges ease within minutes; stay 10 if you can.</span></div>
+      <div class="breath"><div class="breath-dot"></div><div class="breath-t"><span class="in">IN</span><span class="out">OUT</span></div></div>
+      <div class="qbig" data-since="${urgeStart}" data-secs="1">${fmtElapsed(0, true)}</div>
+      ${q.why ? `<div class="identity" style="text-align:center">${esc(q.why)}</div>` : ''}
+      ${q.plan ? `<div class="card small" style="margin-top:8px"><span class="faint">YOUR PLAN · </span>${esc(q.plan)}</div>` : ''}
+      <form data-form="urge" data-id="${esc(id)}"><label class="f"><span>What triggered it? (optional)</span><input type="text" name="trigger" maxlength="40" placeholder="e.g. bored, stress, after school, party"></label>
+      <button class="btn primary block" type="submit" name="outcome" value="passed">URGE PASSED ✓</button>
+      <button class="btn block" style="margin-top:8px" type="button" data-action="quit-slip" data-id="${esc(id)}">I SLIPPED</button></form>`);
+  }
+  function openSlip(id) {
+    const q = state.quits[id]; if (!q) return;
+    const st = C.quitStats(q, T());
+    openSheet(`<h2>Log a slip</h2>
+      <div class="small">A slip is one data point, not a verdict. The "I blew it, so why bother" feeling is what turns one slip into a relapse — so log it, learn from it, continue.</div>
+      <div class="statgrid"><div><span>CLEAN DAYS KEPT</span><b>${st.cleanDays}</b></div><div><span>LONGEST KEPT</span><b>${fmtElapsed(st.longest)}</b></div><div><span>URGES BEATEN</span><b>${st.urgesBeaten}</b></div></div>
+      <form data-form="slip" data-id="${esc(id)}">
+      <label class="f"><span>What triggered it?</span><input type="text" name="trigger" maxlength="40" placeholder="e.g. stress, friends, late night"></label>
+      <label class="f"><span>Next time, if that happens, then I…</span><input type="text" name="plan" maxlength="140" value="${esc(q.plan || '')}" placeholder="If I'm at a party, then I hold a drink in my hand"></label>
+      <button class="btn primary block" type="submit">LOG IT & CONTINUE</button></form>`);
   }
 
   /* ----- Inbox ----- */
@@ -1628,7 +1669,8 @@
       case 'new-quit': openQuitEditor(null); break;
       case 'edit-quit': openQuitEditor(d.id); break;
       case 'open-quit': openQuit(d.id); break;
-      case 'quit-reset': if (confirm('Reset the counter? Your longest stretch stays saved.')) { commit(() => putRec('quits', C.quitReset(state.quits[d.id], T()))); toast('Counter reset — fresh start'); } break;
+      case 'quit-reset': case 'quit-slip': openSlip(d.id); break;
+      case 'quit-urge': openUrge(d.id); break;
       case 'quit-delete': if (confirm('Delete this counter?')) { commit(() => putRec('quits', Object.assign({}, state.quits[d.id], { deleted: true }))); closeSheet(); } break;
       case 'edit-habit': openHabitEditor(d.id); break;
       case 'open-habit': openHabit(d.id); break;
@@ -1785,8 +1827,20 @@
       case 'quit': {
         const id = f.dataset.id || C.uid(), prev = state.quits[id] || { createdAt: T(), slips: [] };
         const since = Math.min(T(), fromLocalInput(v.since) || T());
-        commit(() => putRec('quits', Object.assign({}, prev, { id, name: v.name.trim(), since, goalDays: +v.goalDays || 0, why: (v.why || '').trim() })));
+        commit(() => putRec('quits', Object.assign({}, prev, { id, name: v.name.trim(), since, startedAt: prev.startedAt || Math.min(since, prev.since || since), goalDays: +v.goalDays || 0, why: (v.why || '').trim(), plan: (v.plan || '').trim(), costPerDay: num(v.costPerDay), minPerDay: num(v.minPerDay) })));
         closeSheet(); toast(f.dataset.id ? 'Saved' : 'Counting — one day at a time'); break;
+      }
+      case 'urge': {
+        const q = state.quits[f.dataset.id]; if (!q) break;
+        commit(() => putRec('quits', C.quitUrge(q, 'passed', T() - urgeStart, (v.trigger || '').trim(), T())));
+        const n = C.quitStats(state.quits[f.dataset.id], T()).urgesBeaten;
+        closeSheet(); toast(`✓ Urge beaten — ${n} so far. Each one makes the next easier to ride.`); break;
+      }
+      case 'slip': {
+        const q = state.quits[f.dataset.id]; if (!q) break;
+        const kept = C.quitStats(q, T()).cleanDays;
+        commit(() => putRec('quits', Object.assign(C.quitReset(q, T(), (v.trigger || '').trim()), { plan: (v.plan || '').trim() || q.plan || '' })));
+        closeSheet(); toast(`Logged. Streak restarts — your ${kept} clean days stay.`); break;
       }
       case 'habit': {
         const id = f.dataset.id || C.uid(), prev = state.habits[id] || { createdAt: T(), status: 'active', level: 1, order: T() };
