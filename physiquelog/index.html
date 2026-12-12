@@ -1566,6 +1566,36 @@ async function repeatSession(src, date) {
   if (sd.trainType && !td.trainType) await saveDay(date, { trainType: sd.trainType, trained: 'yes' });
   return byEx.size;
 }
+/* Everything that changes a session can be undone (mis-taps happen). */
+const daySnap = date => { const d = S.days.get(date) || {}; return { trainType: d.trainType || '', trained: d.trained || '' }; };
+async function loadSession(src, date) {
+  const before = new Set((D().setsByDate.get(date) || []).map(s => s.id)), prevDay = daySnap(date);
+  const k = await repeatSession(src, date);
+  const added = (D().setsByDate.get(date) || []).filter(s => !before.has(s.id)).map(s => s.id);
+  ui.trDate = date; render();
+  done(k ? `${k} exercises loaded from ${relDay(src)}` : 'Already in this session', async () => { for (const id of added) await remove('sets', id, true); await saveDay(date, prevDay); changed(); render(); toast('Undone'); });
+}
+async function clearSession(date) {
+  const sets = (D().setsByDate.get(date) || []).map(s => ({ ...s })), prevDay = daySnap(date);
+  for (const x of sets) await remove('sets', x.id, true);
+  await saveDay(date, { trainType: '', trained: '' }); changed(); render();
+  done('Session cleared', async () => { for (const x of sets) { const { id, ...rest } = x; await saveSet(rest); } await saveDay(date, prevDay); render(); toast('Session restored'); });
+}
+async function setSessionType(date, nv) {
+  const prevDay = daySnap(date), sets = D().setsByDate.get(date) || [];
+  const untouched = sets.length && sets.every(x => !(x.reps > 0));
+  const src = nv && lastSessionDate(date, nv);
+  const apply = async () => { await saveDay(date, { trainType: nv, trained: nv ? 'yes' : sets.length ? 'yes' : '' }); render(); done(nv ? `Session: ${nv}` : 'Session type removed', async () => { await saveDay(date, prevDay); render(); }); };
+  if (!untouched || !src || nv === prevDay.trainType) return apply();
+  // exercises were loaded but nothing logged yet: offer to swap them for the new type
+  Sheet.open(el('div', {}, el('h2', {}, `Switch to ${nv}?`), el('p', { class: 'sub' }, `This session has ${new Set(sets.map(x => x.exId)).size} exercises from ${prevDay.trainType || 'another'} session and no reps yet.`),
+    el('div', { class: 'list' },
+      li('repeat', `Replace with your last ${nv} session`, `${relDay(src)} · weights pre-filled`, '', async () => { Sheet.close(); const old = sets.map(x => ({ ...x }));
+        for (const x of old) await remove('sets', x.id, true); await saveDay(date, { trainType: nv, trained: 'yes' }); changed(); await repeatSession(src, date); render();
+        done(`Switched to ${nv}`, async () => { for (const x of (D().setsByDate.get(date) || [])) await remove('sets', x.id, true); for (const x of old) { const { id, ...rest } = x; await saveSet(rest); } await saveDay(date, prevDay); changed(); render(); toast('Undone'); }); }, { color: '--c-train', noChev: true }),
+      li('edit', `Keep these exercises, call it ${nv}`, 'Only the label changes', '', async () => { Sheet.close(); await apply(); }, { noChev: true })),
+    el('button', { class: 'btn ghost block', style: 'margin-top:8px', onclick: () => Sheet.close() }, 'Cancel')));
+}
 function workoutSheet(date = today()) {
   const types = [...new Set([...S.days.values()].filter(d => d.trainType).sort((a, b) => a.date < b.date ? 1 : -1).map(d => d.trainType))];
   const reps = types.slice(0, 3).map(t => [t, lastSessionDate(date, t)]).filter(([, d]) => d);
@@ -1574,8 +1604,8 @@ function workoutSheet(date = today()) {
   Sheet.open(el('div', {}, el('h2', {}, 'Workout'), el('p', { class: 'sub' }, relDay(date)),
     reps.length ? el('div', { class: 'list' }, reps.map(([t, d]) => { const n = new Set((D().setsByDate.get(d) || []).map(s => s.exId)).size;
       return li('repeat', `Repeat ${t} session`, `${relDay(d)} · ${n} exercise${n > 1 ? 's' : ''} · weights pre-filled`, '', async () => {
-        Sheet.close(); const k = await repeatSession(d, date); ui.trDate = date; go('training'); render(); done(k ? `${k} exercises loaded · enter your reps` : 'Already in today’s session'); }, { color: '--c-train', noChev: true }); })) : '',
-    el('div', { class: 'chip-field' }, el('span', { class: 'lbl' }, 'Or start a new session'), chipPick(TRAIN_TYPES.map(t => [t, t]), '', async v => { Sheet.close(); await saveDay(date, { trainType: v, trained: 'yes' }); ui.trDate = date; go('training'); render(); setTimeout(() => exerciseSheet(date), 260); })),
+        Sheet.close(); go('training'); await loadSession(d, date); }, { color: '--c-train', noChev: true }); })) : '',
+    el('div', { class: 'chip-field' }, el('span', { class: 'lbl' }, 'Or start a new session'), chipPick(TRAIN_TYPES.map(t => [t, t]), '', async v => { Sheet.close(); const prevDay = daySnap(date); await saveDay(date, { trainType: v, trained: 'yes' }); ui.trDate = date; go('training'); render(); done(`${v} session started`, async () => { Sheet.close(); await saveDay(date, prevDay); render(); }); setTimeout(() => exerciseSheet(date), 260); })),
     el('button', { class: 'btn tonal block', onclick: () => { Sheet.close(); ui.trDate = date; go('training'); } }, 'Open training log')));
 }
 function exerciseSheet(date) {
@@ -1828,7 +1858,7 @@ VIEWS.training = (v, sub) => {
   const setDay = async patch => { await saveDay(date, patch); };
   const notesIn = el('input', { type: 'text', value: day.tNote ?? '', placeholder: 'How did it go?', onchange: e => setDay({ tNote: e.target.value }) });
   v.append(el('div', { class: 'card' }, el('div', { class: 'lbl', style: 'margin-bottom:10px' }, 'Session'),
-    chipPick(TRAIN_TYPES.map(t => [t, t]), day.trainType || '', async nv => { await setDay({ trainType: nv, trained: nv ? 'yes' : sets.length ? 'yes' : (day.trained === 'yes' ? '' : day.trained || '') }); render(); }, { toggle: true, scroll: true }),
+    chipPick(TRAIN_TYPES.map(t => [t, t]), day.trainType || '', nv => setSessionType(date, nv), { toggle: true, scroll: true }),
     el('div', { class: 'fields', style: 'margin-top:12px;grid-template-columns:110px minmax(0,1fr)' },
       el('label', { class: 'f' }, 'Duration', el('div', { class: 'unitin' }, el('input', { type: 'number', step: '1', value: day.trainMin ?? '', onchange: e => setDay({ trainMin: num(e.target.value) }) }), el('span', {}, 'min'))),
       el('label', { class: 'f' }, 'Notes', notesIn))));
@@ -1838,7 +1868,7 @@ VIEWS.training = (v, sub) => {
     const want = day.trainType ? [day.trainType] : types.slice(0, 2);
     const reps = want.map(t => [t, lastSessionDate(date, t)]).filter(x => x[1]);
     v.append(el('div', { class: 'card' }, emptyState('dumbbell', 'No exercises logged', reps.length ? 'Repeat a previous session: exercises and weights are filled in, you just enter reps.' : 'Add your first exercise. Next time, last session’s numbers show up next to every set.',
-      ...reps.map(([t, d]) => el('button', { class: 'btn primary', onclick: async () => { const k = await repeatSession(d, date); render(); done(`${k} exercises loaded from ${relDay(d)}`); } }, svg('repeat'), `Repeat ${t} · ${short(d)}`)),
+      ...reps.map(([t, d]) => el('button', { class: 'btn primary', onclick: () => loadSession(d, date) }, svg('repeat'), `Repeat ${t} · ${short(d)}`)),
       el('button', { class: 'btn' + (reps.length ? '' : ' primary'), onclick: () => exerciseSheet(date) }, svg('plus'), 'Add exercise'))));
     return;
   }
@@ -1846,6 +1876,7 @@ VIEWS.training = (v, sub) => {
   v.append(el('button', { class: 'add-ex', onclick: () => exerciseSheet(date) }, svg('plus'), 'Add exercise'));
   const st = order.map(id => sessionStats(sets.filter(s => s.exId === id))).filter(Boolean), empties = sets.filter(s => !isNum(s.reps) || s.reps <= 0);
   v.append(el('div', { class: 'tiles t3' }, tile('Sets', String(st.reduce((a, s) => a + s.nSets, 0))), tile('Reps', fmt(st.reduce((a, s) => a + s.reps, 0))), tile('Volume', fmt(st.reduce((a, s) => a + s.volume, 0)), 'kg')));
+  v.append(el('button', { class: 'btn ghost danger block sm', style: 'margin-top:8px', onclick: () => { if (confirm('Clear this whole session? You can undo right after.')) clearSession(date); } }, svg('trash'), 'Clear session'));
   if (empties.length) v.append(el('button', { class: 'btn tonal block sm', onclick: async () => { if (!confirm(`Delete ${empties.length} set(s) without reps?`)) return; for (const s of empties) await remove('sets', s.id, true); changed(); render(); done('Empty sets removed'); } }, `Remove ${empties.length} empty set${empties.length > 1 ? 's' : ''}`));
 };
 function exerciseBlock(date, exId) {
