@@ -692,12 +692,12 @@ function buildRow(date, d, mt, sets) {
     carbs: useMeals ? mt.carbs : num(d.carbs), fat: useMeals ? mt.fat : num(d.fat), fiber: useMeals ? mt.fiber : num(d.fiber),
     nutriSource: useMeals ? 'meal log' : (['kcal', 'protein', 'carbs', 'fat', 'fiber'].some(k => isNum(num(d[k]))) ? 'manual' : ''),
     steps: pos(d.steps), cardioMin: num(d.cardioMin), cardioType: d.cardioType || '', distance: num(d.distance),
-    sleep: pos(d.sleep), sleepQ: num(d.sleepQ), energy: num(d.energy),
+    sleep: pos(d.sleep), sleepScore: isNum(num(d.sleepScore)) && num(d.sleepScore) >= 0 && num(d.sleepScore) <= 100 ? num(d.sleepScore) : null,
     nSets: sets ? sets.length : 0, trainType: d.trainType || '', trainMin: num(d.trainMin),
-    trained: (d.trained === 'yes' || (sets && sets.length)) ? true : d.trained === 'no' ? false : null,
+    trained: d.trained === 'no' ? false : (d.trained === 'yes' || (sets && sets.length)) ? true : null,
     notes: [d.wNote, d.nNote, d.rNote, d.tNote].filter(Boolean).join(' | '), sample: !!d.sample
   };
-  r.hasData = ['weight', 'kcal', 'protein', 'steps', 'cardioMin', 'sleep', 'sleepQ', 'energy', 'trainMin'].some(k => isNum(r[k])) || r.trained !== null || !!r.notes;
+  r.hasData = ['weight', 'kcal', 'protein', 'steps', 'cardioMin', 'sleep', 'sleepScore', 'trainMin'].some(k => isNum(r[k])) || r.trained !== null || !!r.notes;
   return r;
 }
 function aggregate(rows, keyOf) {
@@ -750,6 +750,40 @@ function weightStats() {
   const a7 = at(last.x - 7), a30 = at(last.x - 30);
   return { tr, last, trend: last.t, scale: last.w, rate, eta, goal, start, pctGoal, in30: isNum(rate) ? last.t + rate * 30 : null,
     d7: a7 != null ? last.t - a7 : null, d30: a30 != null ? last.t - a30 : null, stale: td - last.x };
+}
+/* Garmin sleep score bands (Garmin): Excellent 90-100, Good 80-89, Fair 60-79, Poor < 60 */
+const sleepBand = sc => !isNum(sc) ? null : sc >= 90 ? ['Excellent', '--good'] : sc >= 80 ? ['Good', '--good'] : sc >= 60 ? ['Fair', '--warn'] : ['Poor', '--bad'];
+function recoveryInfo(date = today()) {
+  const rows = rowsInRange(addDays(date, -6), date), prev = rowsInRange(addDays(date, -13), addDays(date, -7));
+  const r = D().byDate.get(date) || {}, avg = (rs, k) => { const v = rs.map(x => x[k]).filter(isNum); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
+  const sc = r.sleepScore, h = r.sleep, a7 = avg(rows, 'sleepScore'), p7 = avg(prev, 'sleepScore'), h7 = avg(rows, 'sleep');
+  let adv = null;
+  if (isNum(sc) || isNum(h)) {
+    const poor = (isNum(sc) && sc < 60) || (isNum(h) && h < 6), great = (!isNum(sc) || sc >= 80) && (!isNum(h) || h >= 7);
+    adv = poor ? ['Rough night', 'Train as planned, but skip extra sets to failure and PR attempts. Aim for an earlier night.', '--bad']
+      : great ? ['Well recovered', 'Good day to push: top sets, PR attempts, harder cardio.', '--good']
+      : ['Normal', 'Train as planned.', '--warn'];
+  }
+  const chronic = isNum(a7) && rows.filter(x => isNum(x.sleepScore)).length >= 4 && a7 < 60;
+  return { sc, h, a7, p7, h7, adv, chronic, band: sleepBand(sc) };
+}
+function sleepSheet(date = today()) {
+  const d = S.days.get(date) || {};
+  let h = num(d.sleep) ?? [...D().rows].reverse().find(r => isNum(r.sleep))?.sleep ?? 7.5;
+  const hIn = el('input', { type: 'text', inputmode: 'decimal', class: 'hero-in wt-in', value: isNum(num(d.sleep)) ? fmt(h, 2) : '', placeholder: fmt(h, 2), oninput: e => { h = num(e.target.value); } });
+  const bump = dv => { h = Math.max(0, round((num(hIn.value) ?? h) + dv, 2)); hIn.value = fmt(h, 2); };
+  const sb = (dv, l) => el('button', { type: 'button', class: 'btn wt-step', onclick: () => bump(dv) }, l);
+  const scIn = el('input', { type: 'text', inputmode: 'numeric', class: 'hero-in', placeholder: '0–100', value: d.sleepScore ?? '' });
+  Sheet.open(el('div', {}, el('h2', {}, 'Sleep'), el('p', { class: 'sub' }, `${relDay(date)} · copy both from the Garmin Connect sleep screen`),
+    el('label', { class: 'f' }, 'Hours slept', el('div', { class: 'wt-row' }, sb(-0.5, '−0,5'), sb(-0.25, '−¼'), hIn, sb(0.25, '+¼'), sb(0.5, '+0,5'))),
+    el('label', { class: 'f', style: 'margin-top:12px' }, 'Garmin sleep score', scIn),
+    el('button', { class: 'btn primary block', style: 'margin-top:16px', onclick: async () => {
+      const hv = num(hIn.value), sv = num(scIn.value);
+      if (isNum(sv) && (sv < 0 || sv > 100)) { scIn.focus(); return; }
+      const prev = { sleep: d.sleep ?? null, sleepScore: d.sleepScore ?? null };
+      await saveDay(date, { sleep: isNum(hv) && hv > 0 ? hv : null, sleepScore: isNum(sv) ? Math.round(sv) : null }); Sheet.close(); render();
+      const b = sleepBand(sv); done(`Sleep saved${b ? ' · ' + b[0] : ''}`, async () => { await saveDay(date, prev); render(); });
+    } }, 'Save')));
 }
 const kg = (v, d = 1) => fmt(v, d) + ' kg';
 function predText(st, short) {
@@ -929,8 +963,8 @@ function toCSV(cols, rows) {
 /* ---------------- export tables (shared by CSV / XLSX) ---------------- */
 const r2 = v => isNum(v) ? round(v, 2) : null;
 function tableDaily() {
-  const cols = ['Date', 'Weight (kg)', 'Calories (kcal)', 'Protein (g)', 'Carbs (g)', 'Fat (g)', 'Fiber (g)', 'Nutrition source', 'Steps', 'Cardio (min)', 'Cardio type', 'Distance (km)', 'Sleep (h)', 'Sleep quality (1-5)', 'Energy (1-5)', 'Trained (1/0)', 'Training type', 'Training (min)', 'Sets logged', 'Notes', 'Demo'];
-  const rows = D().rows.map(r => [{ d: r.date }, r.weight, r2(r.kcal), r2(r.protein), r2(r.carbs), r2(r.fat), r2(r.fiber), r.nutriSource, r.steps, r.cardioMin, r.cardioType, r.distance, r.sleep, r.sleepQ, r.energy, r.trained === true ? 1 : r.trained === false ? 0 : null, r.trainType, r.trainMin, r.nSets || null, r.notes, r.sample ? 'demo' : '']);
+  const cols = ['Date', 'Weight (kg)', 'Calories (kcal)', 'Protein (g)', 'Carbs (g)', 'Fat (g)', 'Fiber (g)', 'Nutrition source', 'Steps', 'Cardio (min)', 'Cardio type', 'Distance (km)', 'Sleep (h)', 'Garmin sleep score (0-100)', 'Trained (1/0)', 'Training type', 'Training (min)', 'Sets logged', 'Notes', 'Demo'];
+  const rows = D().rows.map(r => [{ d: r.date }, r.weight, r2(r.kcal), r2(r.protein), r2(r.carbs), r2(r.fat), r2(r.fiber), r.nutriSource, r.steps, r.cardioMin, r.cardioType, r.distance, r.sleep, r.sleepScore, r.trained === true ? 1 : r.trained === false ? 0 : null, r.trainType, r.trainMin, r.nSets || null, r.notes, r.sample ? 'demo' : '']);
   return { name: 'Daily', cols, rows };
 }
 function tableWeekly(formulas) {
@@ -1199,7 +1233,7 @@ async function loadDemo() {
     if (!mealLogged && R() > 0.1) { d.kcal = Math.round(2450 + (R() - 0.5) * 400); d.protein = Math.round(175 + (R() - 0.5) * 30); d.fat = Math.round(70 + (R() - 0.5) * 20); d.carbs = Math.round((d.kcal - d.protein * 4 - d.fat * 9) / 4); d.fiber = Math.round(28 + (R() - 0.5) * 10); }
     if (R() > 0.05) d.steps = Math.round(9000 + (R() - 0.5) * 6000);
     if ([1, 3, 5].includes(wd)) { d.cardioMin = 20 + Math.round(R() * 4) * 5; d.cardioType = 'Incline walk'; d.distance = round(d.cardioMin * 0.09, 2); }
-    if (R() > 0.15) { d.sleep = round(6.5 + R() * 2, 2); d.sleepQ = 2 + Math.floor(R() * 4); d.energy = 2 + Math.floor(R() * 4); }
+    if (R() > 0.15) { d.sleep = round(6.5 + R() * 2, 2); d.sleepScore = Math.round(48 + R() * 45); }
     const type = wd === 0 || wd === 3 ? 'Upper' : wd === 1 || wd === 4 ? 'Lower' : null;
     if (type) { d.trained = 'yes'; d.trainType = type; d.trainMin = 60 + Math.round(R() * 4) * 5; d.tNote = R() > 0.8 ? 'Felt strong' : ''; }
     else d.trained = 'no';
@@ -1476,7 +1510,7 @@ function quickSheet() {
       act('steps', '--c-steps', 'Steps', 'Daily step count', () => stepsSheet()),
       act('pulse', '--c-cardio', 'Cardio', 'Type, minutes, distance', () => cardioSheet()),
       act('camera', '--c-weight', 'Progress photo', 'Front, side, back', () => photoSheet()),
-      act('moon', '--c-sleep', 'Daily check-in', 'Sleep, energy, notes, everything', () => go('daily')))));
+      act('moon', '--c-sleep', 'Daily check-in', 'Sleep, Garmin score, notes', () => go('daily')))));
 }
 function numberSheet({ title, sub, value, placeholder, unit, step = '1', date = today(), onSave, onClear }) {
   const inp = el('input', { type: 'number', step, class: 'hero-in', value: value ?? '', placeholder: placeholder ?? '0' });
@@ -1670,7 +1704,7 @@ VIEWS.home = v => {
     qa('workout', 'Workout', 'dumbbell', '--c-train', nSets ? `${nSets} sets` : 'Start', nSets > 0, () => nSets ? (ui.trDate = t, go('training')) : workoutSheet()),
     qa('steps', 'Steps', 'steps', '--c-steps', isNum(steps) ? fmt(steps) : 'Log', isNum(steps) && (!G.steps || steps >= G.steps), () => stepsSheet()),
     qa('cardio', 'Cardio', 'pulse', '--c-cardio', isNum(cmin) ? `${fmt(cmin)} min` : 'Log', isNum(cmin) && cmin > 0, () => cardioSheet()),
-    qa('check', 'Check-in', 'moon', '--c-sleep', isNum(sleep) ? `${fmt(sleep, 1)} h sleep` : 'Sleep · energy', isNum(sleep), () => go('daily')),
+    qa('check', 'Check-in', 'moon', '--c-sleep', isNum(sleep) ? `${fmt(sleep, 1)} h sleep` : 'Sleep · Garmin score', isNum(sleep), () => go('daily')),
     qa('photo', 'Photo', 'camera', '--c-weight', S.photos.size ? `last ${short([...S.photos.values()].reduce((a, p) => p.date > a ? p.date : a, ''))}` : 'Add', [...S.photos.values()].some(p => p.date === t), () => photoSheet())));
 
   // activity rings: steps today, sessions and cardio this week
@@ -1694,6 +1728,17 @@ VIEWS.home = v => {
         el('div', { style: 'margin-top:10px' }, spark(ws.tr.filter(p => p.x > dn(t) - 45).map(p => ({ x: p.x, y: p.t })), '--c-weight')),
         el('div', { class: 'wt-pred' }, predText(ws, true)),
         ws.pctGoal != null ? el('div', {}, el('div', { class: 'goalbar' }, el('i', { style: `width:${(ws.pctGoal * 100).toFixed(1)}%` })), el('div', { class: 'xs faint', style: 'margin-top:4px' }, `${Math.round(ws.pctGoal * 100)}% of the way from ${kg(ws.start)}`)) : '')));
+
+  // recovery (Garmin sleep score)
+  const rc = recoveryInfo(t);
+  v.append(sec('Recovery', 'Log sleep', () => sleepSheet()), el('div', { class: 'card tap', onclick: () => sleepSheet() },
+    !isNum(rc.sc) && !isNum(rc.h) ? el('div', { class: 'row between' }, el('div', {}, el('div', { class: 'lbl' }, 'Last night'), el('div', { class: 'small faint', style: 'margin-top:4px' }, 'Enter your Garmin sleep score and hours')), el('span', { class: 'btn sm tonal' }, svg('plus'), 'Sleep'))
+    : el('div', {},
+      el('div', { class: 'row between', style: 'align-items:flex-start' },
+        el('div', {}, el('div', { class: 'lbl' }, 'Sleep score'), el('div', { class: 'big', style: rc.band ? `color:var(${rc.band[1]})` : '' }, isNum(rc.sc) ? String(rc.sc) : '—', el('small', {}, isNum(rc.sc) ? '/100' : '')), el('div', { class: 'xs faint', style: 'margin-top:4px' }, [rc.band ? rc.band[0].toUpperCase() : '', isNum(rc.h) ? fmt(rc.h, 1) + ' h' : ''].filter(Boolean).join(' · '))),
+        el('div', { style: 'text-align:right' }, el('div', { class: 'lbl' }, '7-day avg'), el('div', { class: 'small', style: 'margin-top:4px' }, isNum(rc.a7) ? `${Math.round(rc.a7)}` : '—', isNum(rc.a7) && isNum(rc.p7) ? el('span', { class: 'xs faint' }, ` (${signed(rc.a7 - rc.p7, 0)})`) : ''), el('div', { class: 'xs faint', style: 'margin-top:6px' }, isNum(rc.h7) ? `${fmt(rc.h7, 1)} h avg` : ''))),
+      rc.adv ? el('div', { class: 'wt-pred', style: `border-left-color:var(${rc.adv[2]})` }, el('b', {}, rc.adv[0] + ' · '), rc.adv[1]) : '',
+      rc.chronic ? el('div', { class: 'xs', style: 'margin-top:8px;color:var(--bad)' }, 'Your 7-day average is below 60. Over weeks, sleep is likely limiting recovery more than your program.') : '')));
 
   // this week
   const days = [...Array(7)].map((_, i) => addDays(cw.start, i));
@@ -1794,10 +1839,10 @@ const TRAIN_TYPES = ['Upper', 'Lower', 'Push', 'Pull', 'Legs', 'Full Body', 'Oth
 const DAY_SECTIONS = [
   ['Bodyweight', [['weight', 'Morning bodyweight', 'n', 0.05, 'kg'], ['wNote', 'Notes', 't']]],
   ['Activity', [['steps', 'Steps', 'n', 1, ''], ['cardioMin', 'Cardio', 'n', 1, 'min'], ['cardioType', 'Cardio type', 't', 'cardiolist'], ['distance', 'Distance (optional)', 'n', 0.01, 'km']]],
-  ['Recovery', [['sleep', 'Sleep', 'n', 0.25, 'h'], ['sleepQ', 'Sleep quality', 'q'], ['energy', 'Energy level', 'q'], ['rNote', 'Recovery notes', 't']]],
+  ['Recovery', [['sleep', 'Sleep', 'n', 0.25, 'h'], ['sleepScore', 'Garmin sleep score', 'n', 1, '/100'], ['rNote', 'Recovery notes', 't']]],
   ['Training', [['trained', 'Trained today?', 'yn'], ['trainType', 'Training type', 'tt'], ['trainMin', 'Duration', 'n', 1, 'min'], ['tNote', 'Performance notes', 't']]]
 ];
-const NUMERIC_DAY = ['weight', 'kcal', 'protein', 'carbs', 'fat', 'fiber', 'steps', 'cardioMin', 'distance', 'sleep', 'sleepQ', 'energy', 'trainMin'];
+const NUMERIC_DAY = ['weight', 'kcal', 'protein', 'carbs', 'fat', 'fiber', 'steps', 'cardioMin', 'distance', 'sleep', 'sleepScore', 'trainMin'];
 async function saveDay(date, patch) {
   await demoGuard();
   const old = S.days.get(date) || { date };
@@ -1825,7 +1870,7 @@ VIEWS.daily = v => {
       let ctl, wide = type === 't' || type === 'q' || type === 'yn' || type === 'tt';
       if (type === 'n') { const inp = el('input', { type: 'number', step: String(extra), value: useMeals && MACROS.includes(k) ? (isNum(mt[k]) ? String(round(mt[k], 0)) : '') : (d[k] ?? ''), disabled: !!(useMeals && MACROS.includes(k)) }); inp.dataset.k = k; inp.addEventListener('input', commit); ctl = unit ? el('div', { class: 'unitin' }, inp, el('span', {}, unit)) : inp; }
       else if (type === 'q') ctl = el('div', {}, chipsFor(k, [1, 2, 3, 4, 5].map(n => [n, `${n} · ${['very poor', 'poor', 'ok', 'good', 'very good'][n - 1]}`]), d[k] != null && d[k] !== '' ? +d[k] : ''));
-      else if (type === 'yn') ctl = el('div', {}, chipsFor(k, [['yes', 'Yes'], ['no', 'Rest day']], d[k]));
+      else if (type === 'yn') ctl = el('div', {}, chipPick([['yes', 'Yes'], ['no', 'Rest day']], d[k] || (nSets ? 'yes' : ''), nv => setTrained(date, nv), { toggle: true }));
       else if (type === 'tt') ctl = el('div', {}, chipsFor(k, TRAIN_TYPES.map(t => [t, t]), d[k]));
       else { const inp = el('input', { type: 'text', value: d[k] ?? '', list: extra || null }); inp.dataset.k = k; inp.addEventListener('input', commit); ctl = inp; }
       fs.append(el('label', { class: 'f' + (wide ? ' wide' : '') }, label, ctl));
@@ -1845,6 +1890,18 @@ VIEWS.daily = v => {
    2 · TRAINING
    ===================================================================== */
 const MUSCLES = ['Chest', 'Back', 'Shoulders', 'Biceps', 'Triceps', 'Forearms', 'Quads', 'Hamstrings', 'Glutes', 'Calves', 'Abs', 'Full body', 'Other'];
+/* Trained? yes / rest day / unset. Rest day clears the session label and any loaded-but-empty sets (undoable). */
+async function setTrained(date, nv) {
+  const prev = { ...(S.days.get(date) || {}) }, sets = (D().setsByDate.get(date) || []).map(x => ({ ...x }));
+  const logged = sets.filter(x => x.reps > 0), empty = sets.filter(x => !(x.reps > 0));
+  if (nv === 'no' && logged.length && !confirm(`${logged.length} sets with reps are logged for this day. Mark it as a rest day anyway? (The sets stay; you can delete them in the training log.)`)) { render(); return; }
+  const patch = nv === 'no' ? { trained: 'no', trainType: '', trainMin: null } : { trained: nv || '' };
+  if (nv === 'no') for (const x of empty) await remove('sets', x.id, true);
+  await saveDay(date, patch); changed(); render();
+  done(nv === 'no' ? 'Marked as rest day' : nv === 'yes' ? 'Marked as training day' : 'Cleared', async () => {
+    for (const x of (nv === 'no' ? empty : [])) { const { id, ...rest } = x; await saveSet(rest); }
+    await saveDay(date, { trained: prev.trained || '', trainType: prev.trainType || '', trainMin: prev.trainMin ?? null }); changed(); render(); toast('Undone'); });
+}
 async function saveSet(s) { await demoGuard(); if (s.sample) s.sample = false; return save('sets', s); }
 VIEWS.training = (v, sub) => {
   refreshLists();
@@ -2009,7 +2066,7 @@ VIEWS.progress = (v, sub) => {
     const perfSel = el('select', { onchange: e => { ui.perfEx = +e.target.value; render(); } }, exOpts.map(([id]) => el('option', { value: id, selected: id === ui.perfEx }, exName(id))));
     return chartCard('Est. 1RM per session', { xDomain: xd, unit: 'kg', series: [{ name: 'Best est. 1RM', color: '--c-train', points: perf.filter(s => isNum(s.e1rm)).map(s => ({ x: dn(s.date), y: s.e1rm })), dots: true, digits: 1, unit: 'kg' }, { name: 'Top-set weight', color: '--s2', dash: true, points: perf.map(s => ({ x: dn(s.date), y: s.topWeight })), dots: true, digits: 1, unit: 'kg' }] }, exOpts.length ? perfSel : el('span', { class: 'xs faint' }, 'No sets logged'));
   }, !!ui.perfOpen));
-  v.append(dis('Recovery', `Avg ${fmt(R.sleep, 1)} h sleep · ${nd(R.sleepN)}`, () => chartCard('Sleep', { xDomain: xd, zero: true, unit: 'h', series: [{ name: 'Sleep', color: '--c-sleep', points: pts(rows, 'sleep'), dots: rows.length < 60, digits: 1, unit: 'h', maxGap: 3 }] })));
+  v.append(dis('Recovery', `Avg ${fmt(R.sleep, 1)} h sleep · ${nd(R.sleepN)}`, () => el('div', {}, chartCard('Sleep', { xDomain: xd, zero: true, unit: 'h', series: [{ name: 'Sleep', color: '--c-sleep', points: pts(rows, 'sleep'), dots: rows.length < 60, digits: 1, unit: 'h', maxGap: 3 }] }), chartCard('Garmin sleep score', { xDomain: xd, unit: '', series: [{ name: 'Sleep score', color: '--good', points: pts(rows, 'sleepScore'), dots: rows.length < 60, digits: 0, unit: '', maxGap: 3 }] }))));
   const wk = d.weekly.filter(w => w.end >= from && isNum(w.weight));
   v.append(dis('Weekly average bodyweight', `${wk.length} weeks`, () => chartCard('Weekly average', { unit: 'kg', xLabel: x => `Week of ${fmtDate(fromDn(x))}`, series: [{ name: 'Weekly avg', color: '--c-weight', points: wk.map(w => ({ x: dn(w.start), y: w.weight })), dots: true, digits: 2, unit: 'kg' }] })));
   v.append(el('p', { class: 'xs faint', style: 'margin:4px 2px' }, 'Averages use only days with a recorded value; empty days (or a 0) are never counted as zero. Tap or drag across a chart to read exact values.'));
@@ -2232,13 +2289,28 @@ VIEWS.more = (v, sub) => {
   const storage = el('span');
   navigator.storage?.estimate?.().then(async e => { const p = await navigator.storage.persisted?.(); storage.textContent = `${(e.usage / 1048576).toFixed(1)} MB used · persistent storage ${p ? 'on' : 'off'}`; });
   v.append(sec('Data'), el('div', { class: 'list' },
-    li('clip', 'Daily check-in', 'Every daily field: sleep, energy, notes…', '', () => go('daily'), { color: '--c-sleep' }),
+    li('clip', 'Daily check-in', 'Every daily field: sleep, Garmin score, notes…', '', () => go('daily'), { color: '--c-sleep' }),
     li('folder', 'Backup & restore', lastB ? `Last backup ${new Date(lastB).toLocaleDateString()}` : 'ZIP with original photos, backup folder', '', () => go('more/backup'), { color: '--c-steps' }),
     li('download', 'Export', 'Excel workbook with formulas, CSV', '', () => go('more/export'), { color: '--c-train' }),
     li('table', 'All records', `${d.rows.length} days · ${S.sets.size} sets · ${S.photos.size} photos`, '', () => go('more/data'), { color: '--c-weight' }),
+    li('trash', 'Start fresh', 'Delete all records before today · keeps today, exercises and foods', '', startFresh, { color: '--bad' }),
     li('flask', 'Demo data', hasSample() ? 'Loaded · tap to remove' : 'Explore the app with sample records', '', () => go('more/demo'), { color: '--c-food' })),
   el('p', { class: 'xs faint', style: 'margin:0 2px' }, storage, ' · ', $('#footStatus')?.textContent || ''));
 };
+async function startFresh() {
+  const t = today(), old = {
+    days: [...S.days.values()].filter(d => d.date < t).map(d => d.date),
+    meals: [...S.meals.values()].filter(m => String(m.key).slice(0, 10) < t).map(m => m.key),
+    sets: [...S.sets.values()].filter(x => x.date < t).map(x => x.id),
+    photos: [...S.photos.values()].filter(p => p.date < t).map(p => p.id) };
+  const n = Object.values(old).reduce((a, b) => a + b.length, 0);
+  if (!n) { toast('Nothing before today to delete'); return; }
+  if (!confirm(`Delete ${old.days.length} days, ${old.sets.length} sets, ${old.meals.length} meals and ${old.photos.length} photos from before today?\n\nToday (${fmtDate(t)}), your exercise list and foods stay. A backup ZIP downloads first. This also deletes them on your other devices once synced.`)) return;
+  if (prompt('Type DELETE to confirm') !== 'DELETE') { toast('Cancelled'); return; }
+  try { await backupZip(); } catch (e) { if (!confirm('Backup failed (' + e.message + '). Delete anyway?')) return; }
+  for (const [st, keys] of Object.entries(old)) for (const k of keys) { await remove(st, k, true); if (st === 'photos' && S.thumbs.has(k)) await remove('thumbs', k, true); }
+  changed(); render(); toast(`Fresh start · ${n} records deleted`);
+}
 function recordsView(v) {
   const d = D(); if (ui.dbTab === 'manage') ui.dbTab = 'daily';
   if (ui.dbTab === 'meals') ui.dbTab = 'daily';
