@@ -1640,7 +1640,10 @@ function workoutSheet(date = today()) {
       return li('repeat', `Repeat ${t} session`, `${relDay(d)} · ${n} exercise${n > 1 ? 's' : ''} · weights pre-filled`, '', async () => {
         Sheet.close(); go('training'); await loadSession(d, date); }, { color: '--c-train', noChev: true }); })) : '',
     el('div', { class: 'chip-field' }, el('span', { class: 'lbl' }, 'Or start a new session'), chipPick(TRAIN_TYPES.map(t => [t, t]), '', async v => { Sheet.close(); const prevDay = daySnap(date); await saveDay(date, { trainType: v, trained: 'yes' }); ui.trDate = date; go('training'); render(); done(`${v} session started`, async () => { Sheet.close(); await saveDay(date, prevDay); render(); }); setTimeout(() => exerciseSheet(date), 260); })),
-    el('button', { class: 'btn tonal block', onclick: () => { Sheet.close(); ui.trDate = date; go('training'); } }, 'Open training log')));
+    el('button', { class: 'btn tonal block', onclick: () => { Sheet.close(); ui.trDate = date; go('training'); } }, 'Open training log'),
+    D().byDate.get(date)?.trained === false
+      ? el('button', { class: 'btn ghost block', style: 'margin-top:8px', onclick: async () => { Sheet.close(); await setTrained(date, ''); } }, svg('check'), 'Rest day ✓ · tap to undo')
+      : el('button', { class: 'btn ghost block', style: 'margin-top:8px', onclick: async () => { Sheet.close(); await setTrained(date, 'no'); } }, svg('moon'), `${relDay(date)} is a rest day`)));
 }
 function exerciseSheet(date) {
   const search = el('input', { type: 'search', placeholder: 'Search or type a new exercise', autocomplete: 'off', value: '' });
@@ -1701,10 +1704,10 @@ VIEWS.home = v => {
   const qa = (k, label, icon, color, sub, isDone, fn) => el('button', { class: 'qa' + (isDone ? ' done' : ''), style: `--qc:var(${color})`, onclick: fn, 'aria-label': `${label}: ${sub}` }, el('span', { class: 'qi' }, svg(icon)), el('b', {}, label), el('span', {}, sub));
   v.append(el('div', { class: 'quick' },
     qa('weight', 'Weight', 'scale', '--c-weight', isNum(w) ? `${fmt(w, 1)} kg` : 'Log', isNum(w), () => weightSheet()),
-    qa('workout', 'Workout', 'dumbbell', '--c-train', nSets ? `${nSets} sets` : 'Start', nSets > 0, () => nSets ? (ui.trDate = t, go('training')) : workoutSheet()),
+    qa('workout', 'Workout', 'dumbbell', '--c-train', nSets && r.trained !== false ? `${nSets} sets` : r.trained === false ? 'Rest day' : 'Start', nSets > 0 || r.trained === false, () => nSets && r.trained !== false ? (ui.trDate = t, go('training')) : workoutSheet()),
     qa('steps', 'Steps', 'steps', '--c-steps', isNum(steps) ? fmt(steps) : 'Log', isNum(steps) && (!G.steps || steps >= G.steps), () => stepsSheet()),
     qa('cardio', 'Cardio', 'pulse', '--c-cardio', isNum(cmin) ? `${fmt(cmin)} min` : 'Log', isNum(cmin) && cmin > 0, () => cardioSheet()),
-    qa('check', 'Check-in', 'moon', '--c-sleep', isNum(sleep) ? `${fmt(sleep, 1)} h sleep` : 'Sleep · Garmin score', isNum(sleep), () => go('daily')),
+    qa('check', 'Check-in', 'moon', '--c-sleep', isNum(sleep) || isNum(num(day.sleepScore)) ? [isNum(sleep) ? `${fmt(sleep, 1)} h` : '', isNum(num(day.sleepScore)) ? `${day.sleepScore}/100` : ''].filter(Boolean).join(' · ') : 'Tap to fill in', isNum(sleep) || isNum(num(day.sleepScore)), () => checkInSheet()),
     qa('photo', 'Photo', 'camera', '--c-weight', S.photos.size ? `last ${short([...S.photos.values()].reduce((a, p) => p.date > a ? p.date : a, ''))}` : 'Add', [...S.photos.values()].some(p => p.date === t), () => photoSheet())));
 
   // activity rings: steps today, sessions and cardio this week
@@ -1851,26 +1854,29 @@ async function saveDay(date, patch) {
   if (empty) { if (S.days.has(date)) await remove('days', date); return null; }
   return save('days', d);
 }
-VIEWS.daily = v => {
+VIEWS.daily = (v, opt = {}) => {
   const date = ui.dailyDate, d = S.days.get(date) || {}, mt = D().mealTotals.get(date), nSets = (D().setsByDate.get(date) || []).length;
   const status = el('span', { class: 'status' }, S.days.has(date) ? `Saved entry${d.sample ? ' (demo)' : ''} · edits save automatically` : 'New entry · saves automatically');
-  v.append(dateBar(date, x => { ui.dailyDate = x; render(); }), el('div', { class: 'row between', style: 'margin:0 2px 12px' }, status));
+  v.append(dateBar(date, x => { ui.dailyDate = x; opt.rerender ? opt.rerender() : render(); }), el('div', { class: 'row between', style: 'margin:0 2px 12px' }, status));
   const form = el('div');
-  const commit = debounce(async () => {
+  let dirty = false;
+  const save = async () => {
+    if (!dirty) return; dirty = false;
     const patch = {};
     for (const i of $$('[data-k]', form)) { if (i.disabled) continue; const k = i.dataset.k; patch[k] = NUMERIC_DAY.includes(k) ? num(i.value) : i.value.trim(); }
     try { await saveDay(date, patch); status.textContent = 'Saved ✓ ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); status.className = 'status saved'; }
     catch (e) { status.textContent = 'Save failed: ' + e.message; }
-  }, 400);
+  };
+  const deb = debounce(save, 400), commit = () => { dirty = true; deb(); };
   const hidden = (k, val) => { const h = el('input', { type: 'hidden', value: val ?? '' }); h.dataset.k = k; return h; };
   const chipsFor = (k, opts, val) => { const h = hidden(k, val); return [chipPick(opts, val ?? '', nv => { h.value = nv; commit(); }, { toggle: true }), h]; };
   for (const [secName, fields] of DAY_SECTIONS) {
     const fs = el('div', { class: 'fields' }), useMeals = secName === 'Nutrition' && mt && mt.items;
     for (const [k, label, type, extra, unit] of fields) {
       let ctl, wide = type === 't' || type === 'q' || type === 'yn' || type === 'tt';
-      if (type === 'n') { const inp = el('input', { type: 'number', step: String(extra), value: useMeals && MACROS.includes(k) ? (isNum(mt[k]) ? String(round(mt[k], 0)) : '') : (d[k] ?? ''), disabled: !!(useMeals && MACROS.includes(k)) }); inp.dataset.k = k; inp.addEventListener('input', commit); ctl = unit ? el('div', { class: 'unitin' }, inp, el('span', {}, unit)) : inp; }
+      if (type === 'n') { const inp = el('input', { type: 'text', inputmode: extra < 1 ? 'decimal' : 'numeric', autocomplete: 'off', value: useMeals && MACROS.includes(k) ? (isNum(mt[k]) ? String(round(mt[k], 0)) : '') : (d[k] ?? ''), disabled: !!(useMeals && MACROS.includes(k)) }); inp.dataset.k = k; inp.addEventListener('input', commit); ctl = unit ? el('div', { class: 'unitin' }, inp, el('span', {}, unit)) : inp; }
       else if (type === 'q') ctl = el('div', {}, chipsFor(k, [1, 2, 3, 4, 5].map(n => [n, `${n} · ${['very poor', 'poor', 'ok', 'good', 'very good'][n - 1]}`]), d[k] != null && d[k] !== '' ? +d[k] : ''));
-      else if (type === 'yn') ctl = el('div', {}, chipPick([['yes', 'Yes'], ['no', 'Rest day']], d[k] || (nSets ? 'yes' : ''), nv => setTrained(date, nv), { toggle: true }));
+      else if (type === 'yn') ctl = el('div', {}, chipPick([['yes', 'Yes'], ['no', 'Rest day']], d[k] || (nSets ? 'yes' : ''), nv => setTrained(date, nv).then(() => opt.rerender && opt.rerender()), { toggle: true }));
       else if (type === 'tt') ctl = el('div', {}, chipsFor(k, TRAIN_TYPES.map(t => [t, t]), d[k]));
       else { const inp = el('input', { type: 'text', value: d[k] ?? '', list: extra || null }); inp.dataset.k = k; inp.addEventListener('input', commit); ctl = inp; }
       // chip groups are buttons: a <label> around them makes iOS Safari also fire the first chip (e.g. 'Yes')
@@ -1882,10 +1888,19 @@ VIEWS.daily = v => {
     form.append(card);
   }
   v.append(form);
+  if (opt.sheet) return save;
   v.append(sec('Last 14 days'), el('div', { class: 'list' }, [...Array(14)].map((_, i) => { const dt = addDays(today(), -i), r = D().byDate.get(dt) || {};
     const parts = [isNum(r.weight) ? fmt(r.weight, 1) + ' kg' : null, isNum(r.steps) ? fmt(r.steps) + ' steps' : null, isNum(r.sleep) ? fmt(r.sleep, 1) + ' h' : null].filter(Boolean);
     return li(null, relDay(dt) === fmtDate(dt, { weekday: 'long' }) ? fmtDate(dt, { weekday: 'short', day: 'numeric', month: 'short' }) : relDay(dt), parts.join(' · ') || 'Nothing recorded', r.trained === true ? el('span', { class: 'pill acc' }, r.trainType || 'Trained') : r.trained === false ? el('span', { class: 'pill' }, 'Rest') : '', () => { ui.dailyDate = dt; render(); scrollTo(0, 0); }); })));
 };
+
+/* Daily check-in as a sheet straight from Today (same fields as the full page) */
+function checkInSheet(date = today()) {
+  ui.dailyDate = date; let save = null;
+  const build = () => { const box = el('div'); save = VIEWS.daily(box, { sheet: true, rerender: async () => { if (save) await save(); Sheet.replace(build()); } });
+    return el('div', {}, el('h2', {}, 'Daily check-in'), box, el('button', { class: 'btn primary block', style: 'margin-top:12px', onclick: () => Sheet.close() }, 'Done')); };
+  Sheet.open(build(), { onClose: async () => { if (save) await save(); render(); } });
+}
 
 /* =====================================================================
    2 · TRAINING
