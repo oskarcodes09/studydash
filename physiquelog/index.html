@@ -201,7 +201,7 @@ input::placeholder{color:var(--text-3)}
 input:disabled{opacity:.6}
 input[type=date]{display:block}
 input[type=checkbox]{width:20px;height:20px;accent-color:var(--accent)}
-label.f{display:flex;flex-direction:column;gap:6px;font-size:var(--fs-sm);font-weight:600;color:var(--text-2);min-width:0}
+label.f,div.f{display:flex;flex-direction:column;gap:6px;font-size:var(--fs-sm);font-weight:600;color:var(--text-2);min-width:0}
 .fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--sp3)}
 .fields .wide{grid-column:1/-1}
 .unitin{position:relative} .unitin input{padding-right:46px} .unitin span{position:absolute;right:12px;top:50%;transform:translateY(-50%);color:var(--text-3);font-size:var(--fs-sm);pointer-events:none}
@@ -775,7 +775,7 @@ function sleepSheet(date = today()) {
   const sb = (dv, l) => el('button', { type: 'button', class: 'btn wt-step', onclick: () => bump(dv) }, l);
   const scIn = el('input', { type: 'text', inputmode: 'numeric', class: 'hero-in', placeholder: '0–100', value: d.sleepScore ?? '' });
   Sheet.open(el('div', {}, el('h2', {}, 'Sleep'), el('p', { class: 'sub' }, `${relDay(date)} · copy both from the Garmin Connect sleep screen`),
-    el('label', { class: 'f' }, 'Hours slept', el('div', { class: 'wt-row' }, sb(-0.5, '−0,5'), sb(-0.25, '−¼'), hIn, sb(0.25, '+¼'), sb(0.5, '+0,5'))),
+    el('div', { class: 'f' }, el('span', {}, 'Hours slept'), el('div', { class: 'wt-row' }, sb(-0.5, '−0,5'), sb(-0.25, '−¼'), hIn, sb(0.25, '+¼'), sb(0.5, '+0,5'))),
     el('label', { class: 'f', style: 'margin-top:12px' }, 'Garmin sleep score', scIn),
     el('button', { class: 'btn primary block', style: 'margin-top:16px', onclick: async () => {
       const hv = num(hIn.value), sv = num(scIn.value);
@@ -1873,7 +1873,8 @@ VIEWS.daily = v => {
       else if (type === 'yn') ctl = el('div', {}, chipPick([['yes', 'Yes'], ['no', 'Rest day']], d[k] || (nSets ? 'yes' : ''), nv => setTrained(date, nv), { toggle: true }));
       else if (type === 'tt') ctl = el('div', {}, chipsFor(k, TRAIN_TYPES.map(t => [t, t]), d[k]));
       else { const inp = el('input', { type: 'text', value: d[k] ?? '', list: extra || null }); inp.dataset.k = k; inp.addEventListener('input', commit); ctl = inp; }
-      fs.append(el('label', { class: 'f' + (wide ? ' wide' : '') }, label, ctl));
+      // chip groups are buttons: a <label> around them makes iOS Safari also fire the first chip (e.g. 'Yes')
+      fs.append(el(['yn', 'tt', 'q'].includes(type) ? 'div' : 'label', { class: 'f' + (wide ? ' wide' : '') }, label, ctl));
     }
     const card = el('div', { class: 'card' }, el('div', { class: 'lbl', style: 'margin-bottom:12px' }, secName), fs);
     if (useMeals) card.append(el('div', { class: 'note' }, `Calculated from your meal log (${mt.items} items). `, el('a', { href: '#nutrition', onclick: () => { ui.nutDate = date; } }, 'Edit meals')));
