@@ -507,3 +507,28 @@ test('rules: sync with other collections, ordered, deleted hidden', () => {
   m.rules.r2 = Object.assign({}, m.rules.r2, { deleted: true, updatedAt: 9 });
   assert.deepStrictEqual(C.liveRules(m).map(r => r.id), ['r1']);
 });
+
+
+test('goals: habits link to one or more goals; progress = mean habit consistency', () => {
+  const now = Date.parse('2026-12-16T20:00:00'), st = C.emptyState(), D = C.DAY;
+  st.goals.g1 = { id: 'g1', name: 'Strong body', createdAt: 1 };
+  st.goals.g2 = { id: 'g2', name: 'Discipline', createdAt: 2 };
+  const start = C.dayKey(now - 9 * D);
+  st.habits.a = { id: 'a', name: 'Gym', type: 'daily', status: 'active', startDate: start, createdAt: 1, goalIds: ['g1', 'g2'] };
+  st.habits.b = { id: 'b', name: 'Stretch', type: 'daily', status: 'active', startDate: start, createdAt: 2, goalIds: ['g1'] };
+  st.habits.c = { id: 'c', name: 'Old', type: 'daily', status: 'archived', startDate: start, createdAt: 3, goalIds: ['g1'] };
+  // a: done all 10 days (incl. today); b: done 5 of the 9 past days, not today
+  for (let i = 0; i < 10; i++) { const k = C.dayKey(now - i * D); st.habitLogs['a|' + k] = { id: 'a|' + k, habitId: 'a', date: k }; }
+  for (let i = 1; i <= 5; i++) { const k = C.dayKey(now - i * D); st.habitLogs['b|' + k] = { id: 'b|' + k, habitId: 'b', date: k }; }
+  const p = C.goalProgress(st, st.goals.g1, now, 1);
+  assert.strictEqual(p.count, 2, 'archived habit not counted');
+  assert.ok(Math.abs(p.pct - (1 + 5 / 9) / 2) < 1e-9, 'mean of per-habit consistency');
+  assert.deepStrictEqual([p.todayDone, p.todayOf], [1, 2]);
+  assert.strictEqual(C.goalProgress(st, st.goals.g2, now, 1).pct, 1);
+  assert.deepStrictEqual(C.goalHabits(st, 'g2').map(h => h.id), ['a']);
+  st.goals.g2.deleted = true;
+  assert.deepStrictEqual(C.goalIdsOf(st, st.habits.a), ['g1'], 'deleted goal hidden');
+  assert.deepStrictEqual(C.liveGoals(st).map(g => g.id), ['g1']);
+  const r = C.habitRecent(st, st.habits.b, now, 3).map(x => x.s);
+  assert.deepStrictEqual(r, ['done', 'done', 'off'], 'today not done yet is neutral');
+});

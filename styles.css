@@ -548,3 +548,46 @@ code { background: var(--panel-2); padding: 1px 5px; border-radius: 2px; font-si
 .rules-l li { display: flex; gap: 10px; align-items: baseline; font-size: 14px; line-height: 1.35; }
 .rn { color: var(--accent); font-size: 11px; letter-spacing: .05em; min-width: 18px; }
 .rule-it { align-items: center; gap: 10px; }
+
+/* ---------- Goals → Habits (calm, Notion-like) ---------- */
+.goal-grid { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+.goal-card { display: block; width: 100%; text-align: left; font: inherit; color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 16px 16px 14px; cursor: pointer; transition: border-color .15s, background .15s; }
+.goal-card:hover, .goal-card:active { border-color: var(--line-strong); background: var(--panel-2); }
+.goal-card.empty { border-style: dashed; }
+.gc-top { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.gc-name { font-size: 15px; font-weight: 600; letter-spacing: -.01em; line-height: 1.3; }
+.gc-ico { margin-right: 8px; }
+.gc-pct { font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--text); }
+.gc-desc { color: var(--muted); font-size: 13px; line-height: 1.45; margin-top: 4px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.gbar { height: 3px; background: var(--line); border-radius: 2px; overflow: hidden; margin-top: 12px; }
+.gbar.big { height: 5px; margin-top: 10px; }
+.gbar > span { display: block; height: 100%; background: var(--up); border-radius: 2px; transition: width .5s var(--ease, ease); }
+.gc-meta { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 10px; font-size: 10.5px; letter-spacing: .08em; color: var(--faint); }
+.gc-meta .up, b.up { color: var(--up); } .gc-meta .accent { color: var(--accent); }
+.backlink { background: none; border: 0; color: var(--muted); font: inherit; font-size: 11px; letter-spacing: .1em; padding: 4px 0; margin: 2px 0 6px; cursor: pointer; }
+.goal-head { display: flex; gap: 12px; align-items: flex-start; margin-bottom: 12px; }
+.goal-head h1 { font-size: 22px; font-weight: 600; letter-spacing: -.02em; margin: 0; line-height: 1.25; }
+.goal-head p { color: var(--muted); font-size: 13.5px; line-height: 1.5; margin: 6px 0 0; }
+.goal-prog { padding: 16px; border-radius: 8px; }
+.gp-main { display: flex; align-items: baseline; gap: 10px; }
+.gp-pct { font-size: 34px; font-weight: 600; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.gp-kv { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 14px; }
+.gp-kv span { display: block; font-size: 10px; letter-spacing: .08em; color: var(--faint); }
+.gp-kv b { font-size: 15px; font-weight: 600; } .gp-kv small { font-size: 10px; color: var(--faint); }
+.hgoals { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 5px; }
+.hgoals span { font-size: 10.5px; color: var(--muted); border: 1px solid var(--line); border-radius: 3px; padding: 1px 6px; }
+.hgoals.big { align-items: center; font-size: 10px; letter-spacing: .08em; color: var(--faint); margin: 2px 0 6px; }
+.hgoals.big button { font: inherit; font-size: 12px; letter-spacing: 0; color: var(--text); background: var(--panel-2); border: 1px solid var(--line); border-radius: 4px; padding: 3px 8px; cursor: pointer; }
+.hprog { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
+.hdots { display: flex; gap: 3px; flex: none; }
+.hdots i { width: 8px; height: 8px; border-radius: 2px; background: var(--line); }
+.hdots i.done { background: var(--up); } .hdots i.tiny { background: rgba(22,199,132,.45); }
+.hdots i.miss { background: transparent; box-shadow: inset 0 0 0 1px var(--line-strong); } .hdots i.pre { opacity: .3; }
+.hbar { flex: 1; height: 3px; background: var(--line); border-radius: 2px; overflow: hidden; }
+.hbar > span { display: block; height: 100%; background: var(--up); }
+.hpct { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; min-width: 32px; text-align: right; }
+.gpick, .checklist { display: flex; flex-direction: column; gap: 6px; }
+.gopt, .ck { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; font-size: 14px; color: var(--text); }
+.gopt input, .ck input { width: 18px; height: 18px; accent-color: var(--up); flex: none; margin: 0; }
+.gopt:has(input:checked), .ck:has(input:checked) { border-color: rgba(22,199,132,.55); background: rgba(22,199,132,.06); }
+.ck small { display: block; font-size: 11px; color: var(--faint); margin-top: 2px; }

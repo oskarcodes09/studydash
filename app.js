@@ -337,7 +337,7 @@
   }, 1000);
 
   /* ================= Rendering ================= */
-  const TITLES = { home: 'ORBIT', calendar: 'CALENDAR', tasks: 'TASKS', subjects: 'SUBJECTS', exams: 'EXAMS', analytics: 'ANALYTICS', habits: 'HABITS', inbox: 'INBOX', more: 'MORE' };
+  const TITLES = { home: 'ORBIT', calendar: 'CALENDAR', tasks: 'TASKS', subjects: 'SUBJECTS', exams: 'EXAMS', analytics: 'ANALYTICS', habits: 'HABITS', goal: 'GOAL', inbox: 'INBOX', more: 'MORE' };
   let lastView = null;
   function render() {
     const v = $('#view');
@@ -348,7 +348,7 @@
     if (lastView !== ui.view) { v.classList.remove('enter'); void v.offsetWidth; v.classList.add('enter'); window.scrollTo(0, 0); lastView = ui.view; }
     else window.scrollTo(0, scrollY);
     $('#viewTitle').textContent = TITLES[ui.view];
-    const navView = ['subjects', 'exams', 'analytics'].includes(ui.view) ? 'more' : ui.view;
+    const navView = ['subjects', 'exams', 'analytics'].includes(ui.view) ? 'more' : ui.view === 'goal' ? 'habits' : ui.view;
     document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('active', b.dataset.view === navView));
     renderStatus(); renderBanner();
     maybeAutoPrompt();
@@ -854,10 +854,70 @@
       <span class="bar" style="background:${esc(col)}"></span>
       <button class="check hcheck ${done ? 'on' : ''}" data-action="habit-check" data-id="${esc(h.id)}" aria-label="${done ? 'Undo' : 'Done'}">${ICON.check}</button>
       <div class="grow"><div class="title">${opts.stacked ? '<span class="faint">↳ </span>' : ''}${esc(h.name)}</div>
-        <div class="sub">${plan ? esc(plan) : `<span class="faint">${FREQ_LABEL(h)}</span>`}${weekly}${phaseLabel(h)}${done && log.tiny ? '<span class="pill">MIN VERSION</span>' : ''}${fresh ? '<span class="faint">· fresh start, today counts</span>' : ''}</div></div>
+        <div class="sub">${plan ? esc(plan) : `<span class="faint">${FREQ_LABEL(h)}</span>`}${weekly}${phaseLabel(h)}${done && log.tiny ? '<span class="pill">MIN VERSION</span>' : ''}${fresh ? '<span class="faint">· fresh start, today counts</span>' : ''}</div>
+        ${opts.goals !== false && C.goalIdsOf(state, h).length ? `<div class="hgoals">${C.goalIdsOf(state, h).map(gid => `<span>${esc(goalLabel(state.goals[gid]))}</span>`).join('')}</div>` : ''}
+        ${opts.progress ? habitProgressLine(h) : ''}</div>
       ${!done && h.tiny ? `<button class="btn sm ghost minbtn" data-action="habit-check" data-id="${esc(h.id)}" data-tiny="1" title="${esc(h.tiny)}">MIN</button>` : ''}
     </div>`;
   }
+  /* ----- Goals → Habits ----- */
+  const goalLabel = g => (g.icon ? g.icon + ' ' : '') + g.name;
+  const pctTxt = p => p == null ? '—' : Math.round(p * 100) + '%';
+  function habitProgressLine(h) {
+    const c = C.habitConsistency(state, h, T(), 28, state.settings.weekStartsOn), r = C.habitRecent(state, h, T(), 7);
+    return `<div class="hprog"><div class="hdots">${r.map(x => `<i class="${x.s}" title="${C.dayKey(x.t)}"></i>`).join('')}</div>
+      <div class="hbar"><span style="width:${c.pct == null ? 0 : Math.round(c.pct * 100)}%"></span></div><span class="hpct">${c.pct == null ? 'NEW' : pctTxt(c.pct)}</span></div>`;
+  }
+  function goalCard(g) {
+    const p = C.goalProgress(state, g, T(), state.settings.weekStartsOn);
+    return `<button class="goal-card" data-action="open-goal" data-id="${esc(g.id)}">
+      <div class="gc-top"><div class="gc-name">${g.icon ? `<span class="gc-ico">${esc(g.icon)}</span>` : ''}${esc(g.name)}</div><div class="gc-pct">${pctTxt(p.pct)}</div></div>
+      ${g.desc ? `<div class="gc-desc">${esc(g.desc)}</div>` : ''}
+      <div class="gbar"><span style="width:${p.pct == null ? 0 : Math.round(p.pct * 100)}%"></span></div>
+      <div class="gc-meta"><span>${p.count} HABIT${p.count === 1 ? '' : 'S'}</span>${p.todayOf ? `<span class="${p.todayDone === p.todayOf ? 'up' : ''}">TODAY ${p.todayDone}/${p.todayOf}</span>` : ''}${p.streak ? `<span>${p.streak}D STREAK</span>` : ''}</div></button>`;
+  }
+  function goalsSection() {
+    const gs = C.liveGoals(state);
+    let h = `<div class="section-t">GOALS<span class="grow"></span><button class="btn sm ghost" data-action="new-goal">${ICON.plus} GOAL</button></div>`;
+    if (!gs.length) return h + `<button class="goal-card empty" data-action="new-goal"><div class="gc-name">Start with the outcome</div><div class="gc-desc">A goal is what you want. Habits are what you do every day to get there. Create a goal, then link habits to it.</div><div class="gc-meta"><span class="accent">+ CREATE FIRST GOAL</span></div></button>`;
+    return h + `<div class="goal-grid">${gs.map(goalCard).join('')}</div>`;
+  }
+  VIEWS.goal = function () {
+    const g = state.goals[ui.goalId];
+    if (!g || g.deleted) { ui.view = 'habits'; return VIEWS.habits(); }
+    const p = C.goalProgress(state, g, T(), state.settings.weekStartsOn), linked = C.goalHabits(state, g.id, { all: true });
+    const active = linked.filter(h => h.status === 'active'), inactive = linked.filter(h => h.status !== 'active');
+    let h = `<button class="backlink" data-action="goto" data-view="habits">‹ HABITS</button>
+      <div class="goal-head"><div class="grow"><h1>${g.icon ? `<span class="gc-ico">${esc(g.icon)}</span>` : ''}${esc(g.name)}</h1>${g.desc ? `<p>${esc(g.desc)}</p>` : ''}</div>
+        <button class="btn sm ghost" data-action="edit-goal" data-id="${esc(g.id)}">EDIT</button></div>
+      <div class="card goal-prog">
+        <div class="gp-main"><div class="gp-pct">${pctTxt(p.pct)}</div><div class="small faint">CONSISTENCY · LAST 4 WEEKS</div></div>
+        <div class="gbar big"><span style="width:${p.pct == null ? 0 : Math.round(p.pct * 100)}%"></span></div>
+        <div class="gp-kv"><div><span>LAST 7 DAYS</span><b>${pctTxt(p.pct7)}</b></div><div><span>TODAY</span><b class="${p.todayOf && p.todayDone === p.todayOf ? 'up' : ''}">${p.todayOf ? p.todayDone + '/' + p.todayOf : '—'}</b></div><div><span>STREAK</span><b>${p.streak}<small> D</small></b></div><div><span>TOTAL DONE</span><b>${p.total}</b></div></div>
+        <div class="small faint" style="margin-top:8px">Average of the linked habits. Each habit weighs the same; a missed day lowers it a little, it never resets.</div></div>
+      <div class="section-t">HABITS FOR THIS GOAL <span class="faint">${active.length}</span><span class="grow"></span><button class="btn sm ghost" data-action="new-habit-goal" data-id="${esc(g.id)}">${ICON.plus} NEW</button></div>`;
+    h += active.length ? `<div class="list">${active.map(x => habitRow(x, { progress: true, goals: false })).join('')}</div>`
+      : `<div class="card empty-line" style="text-align:left">No habits linked yet. Which small daily or weekly action moves this goal forward?</div>`;
+    h += `<button class="btn block ghost" style="margin-top:8px" data-action="link-habits" data-id="${esc(g.id)}">LINK EXISTING HABITS</button>`;
+    if (inactive.length) h += `<div class="section-t">PAUSED / ARCHIVED</div><div class="list">${inactive.map(x => `<div class="item dim" data-action="open-habit" data-id="${esc(x.id)}"><div class="grow"><div class="title">${esc(x.name)}</div><div class="sub">${x.status.toUpperCase()} · ${C.habitLogs(state, x.id).length} TIMES DONE</div></div></div>`).join('')}</div>`;
+    if (linked.length) h += activityCard(linked);
+    return h + `<button class="btn block danger ghost" style="margin-top:18px" data-action="goal-delete" data-id="${esc(g.id)}">DELETE GOAL</button>`;
+  };
+  function openGoalEditor(id) {
+    const g = id ? state.goals[id] : null;
+    openSheet(`<h2>${g ? 'Edit goal' : 'New goal'}</h2><form data-form="goal" data-id="${esc(id || '')}">
+      <div class="row" style="gap:8px"><label class="f" style="width:64px;flex:none"><span>Icon</span><input type="text" name="icon" maxlength="2" value="${esc(g ? g.icon || '' : '')}" placeholder="◆" style="text-align:center"></label>
+      <label class="f grow"><span>Goal</span><input type="text" name="name" required maxlength="60" value="${esc(g ? g.name : '')}" placeholder="e.g. Get into TU Delft"></label></div>
+      <label class="f"><span>Short description (optional)</span><input type="text" name="desc" maxlength="140" value="${esc(g ? g.desc || '' : '')}" placeholder="Why it matters / what done looks like"></label>
+      <button class="btn primary block" type="submit">${g ? 'Save' : 'Create goal'}</button></form>`);
+  }
+  function openLinkHabits(gid) {
+    const g = state.goals[gid], hs = C.liveHabits(state, { all: true }).filter(h => h.status !== 'archived');
+    openSheet(`<h2>Link habits</h2><div class="small faint" style="margin-bottom:10px">To: ${esc(goalLabel(g))}. A habit can count for several goals.</div>
+      ${hs.length ? `<form data-form="goal-link" data-id="${esc(gid)}"><div class="checklist">${hs.map(h => `<label class="ck"><input type="checkbox" name="hid" value="${esc(h.id)}" ${(h.goalIds || []).includes(gid) ? 'checked' : ''}><span class="grow">${esc(h.name)}<small>${FREQ_LABEL(h)}${C.goalIdsOf(state, h).filter(x => x !== gid).length ? ' · also: ' + C.goalIdsOf(state, h).filter(x => x !== gid).map(x => esc(state.goals[x].name)).join(', ') : ''}</small></span></label>`).join('')}</div>
+        <button class="btn primary block" type="submit" style="margin-top:12px">Save links</button></form>` : `<div class="card empty-line">No habits yet.</div><button class="btn primary block" data-action="new-habit-goal" data-id="${esc(gid)}">${ICON.plus} NEW HABIT</button>`}`);
+  }
+
   /** Today's habits in stacking order (stacked habits follow their anchor). */
   function todaysHabits() {
     const now = T(), hs = C.liveHabits(state).filter(h => h.status === 'active' && C.habitScheduledOn(state, h, now, state.settings.weekStartsOn));
@@ -873,15 +933,18 @@
     const active = all.filter(h => h.status === 'active'), paused = all.filter(h => h.status === 'paused'), archived = all.filter(h => h.status === 'archived');
     const today = todaysHabits(), doneN = today.filter(x => C.habitLog(state, x.h.id, todayKey())).length;
     let h = '';
+    h += goalsSection();
     if (!all.length) {
       h += quitsSection();
       h += `<div class="card"><div class="card-t" style="margin-bottom:6px">START SMALL</div><div class="small muted" style="line-height:1.6">Pick <b>one</b> habit that's almost too easy. Tie it to something you already do every day ("after I make coffee…"). Each time you do it, your system grows. Missed days never take anything away.</div><div class="btns"><button class="btn primary" data-action="new-habit">${ICON.plus} FIRST HABIT</button></div></div>`;
       return h + `<button class="fab" data-action="new-habit" aria-label="New habit">${ICON.plus}</button>`;
     }
-    h += readinessCard();
-    h += quitsSection();
     h += `<div class="section-t">TODAY <span class="faint">${doneN}/${today.length}</span></div>`;
     h += today.length ? `<div class="list">${today.map(x => habitRow(x.h, { stacked: x.stacked })).join('')}</div>${today.length && doneN === today.length ? '<div class="allset">ALL SET FOR TODAY.</div>' : ''}` : `<div class="card empty-line">NOTHING SCHEDULED TODAY</div>`;
+    const loose = active.filter(x => !C.goalIdsOf(state, x).length);
+    if (C.liveGoals(state).length && loose.length) h += `<div class="small faint" style="margin:6px 2px 0">${loose.length} habit${loose.length > 1 ? 's are' : ' is'} not linked to a goal yet — open a goal and tap “Link existing habits”.</div>`;
+    h += readinessCard();
+    h += quitsSection();
     h += activityCard(all);
     const later = active.filter(x => !today.some(t => t.h.id === x.id));
     if (later.length) h += `<div class="section-t">NOT TODAY</div><div class="list">${later.map(x => `<div class="item dim" data-action="open-habit" data-id="${esc(x.id)}"><span class="bar" style="background:${esc(catColor(x.category))}"></span><div class="grow"><div class="title">${esc(x.name)}</div><div class="sub">${FREQ_LABEL(x)}${x.type === 'weekly' ? ' · TARGET MET THIS WEEK' : ''}</div></div></div>`).join('')}</div>`;
@@ -1293,6 +1356,8 @@
       ${!id ? (() => { const r = C.newHabitReadiness(state, T(), state.settings.weekStartsOn); return r.ready ? '' : `<div class="banner" style="margin:0 0 12px;display:block"><b>Timing tip:</b> ${r.busy.map(x => esc(x.name)).join(' & ')} ${r.busy.length > 1 ? 'are' : 'is'} still forming. Habits stick better one or two at a time${r.waitDays ? ` — the slot frees up in ~${r.waitDays} days` : ''}. You can still add it.</div>`; })() : ''}
       <form data-form="habit" data-id="${esc(id || '')}">
       <label class="f"><span>1 · What will you do?</span><input type="text" name="name" required maxlength="80" value="${esc(h ? h.name : '')}" placeholder="e.g. Read 10 pages"></label>
+      ${(() => { const gs = C.liveGoals(state), sel = h ? h.goalIds || [] : preset.goalIds || [];
+        return `<div class="f"><span class="flabel">Contributes to goal(s)</span>${gs.length ? `<div class="gpick">${gs.map(g => `<label class="gopt"><input type="checkbox" name="goalIds" value="${esc(g.id)}" ${sel.includes(g.id) ? 'checked' : ''}><span>${esc(goalLabel(g))}</span></label>`).join('')}</div>` : '<div class="small faint">No goals yet — create one under Habits → Goals.</div>'}</div>`; })()}
       <label class="f"><span>2 · Who are you becoming? <em class="faint">(identity)</em></span><input type="text" name="identity" maxlength="100" value="${esc(h ? h.identity || '' : '')}" placeholder="someone who reads every day"></label>
       <div class="small faint" style="margin:-8px 0 12px 2px">Shown as “I am ___” — every completion is a vote for this identity.</div>
       <label class="f"><span>Category · feeds this planet</span><select name="category">${cats().map(c => `<option value="${esc(c.id)}" ${(h ? h.category : state.settings.fallbackCategory) === c.id ? 'selected' : ''}>${esc(c.label)}</option>`).join('')}</select></label>
@@ -1364,6 +1429,7 @@
       const plan = habitPlan(h), up = C.levelUpReady(state, h, T(), state.settings.weekStartsOn);
       return `<h2>${esc(h.name)}</h2>
         ${h.identity ? `<div class="identity">I am ${esc(h.identity)}.</div>` : ''}
+        ${C.goalIdsOf(state, h).length ? `<div class="hgoals big">CONTRIBUTES TO ${C.goalIdsOf(state, h).map(gid => `<button data-action="open-goal" data-id="${esc(gid)}">${esc(goalLabel(state.goals[gid]))} ›</button>`).join('')}</div>` : ''}
         <div class="row wrap" style="gap:6px;margin:8px 0 2px">${tag(h.category)}<span class="pill">${FREQ_LABEL(h)}</span>${h.status !== 'active' ? `<span class="pill warn">${h.status.toUpperCase()}</span>` : ''}${h.level > 1 ? `<span class="pill">LEVEL ${h.level}</span>` : ''}</div>
         ${up ? `<div class="card levelup"><div class="card-t" style="color:var(--accent)">READY TO GROW?</div><div class="small muted" style="margin:4px 0 8px">You've been consistent for two weeks. A small step up keeps it interesting — or stay here, that's fine too.</div>
           <form data-form="habit-levelup" data-id="${esc(h.id)}" class="row"><input type="text" name="name" value="${esc(h.name)}" class="grow" aria-label="New version"><button class="btn sm primary" type="submit">LEVEL UP</button></form>
@@ -1759,6 +1825,12 @@
         break;
       }
       case 'habit-status': commit(() => putRec('habits', Object.assign({}, hab(d.id), { status: d.s }))); toast(d.s === 'active' ? 'Resumed' : d.s === 'paused' ? 'Paused — progress kept' : 'Archived — progress kept'); break;
+      case 'new-goal': openGoalEditor(null); break;
+      case 'edit-goal': openGoalEditor(d.id); break;
+      case 'open-goal': closeSheet(); ui.goalId = d.id; ui.view = 'goal'; render(); break;
+      case 'link-habits': openLinkHabits(d.id); break;
+      case 'new-habit-goal': openHabitEditor(null, { goalIds: [d.id] }); break;
+      case 'goal-delete': if (confirm('Delete this goal? Its habits and their history stay; they are only unlinked.')) { commit(() => { putRec('goals', Object.assign({}, state.goals[d.id], { deleted: true })); for (const h of C.liveHabits(state, { all: true })) if ((h.goalIds || []).includes(d.id)) putRec('habits', Object.assign({}, h, { goalIds: h.goalIds.filter(x => x !== d.id) })); }); ui.view = 'habits'; render(); toast('Goal deleted · habits kept'); } break;
       case 'habit-delete': if (confirm('Delete this habit and its history? Its contribution to your orbit disappears. (Archive keeps it.)')) { commit(() => putRec('habits', Object.assign({}, hab(d.id), { deleted: true }))); closeSheet(); } break;
       case 'habit-levelup-later': commit(() => putRec('habits', Object.assign({}, hab(d.id), { levelUpDismissedAt: T() }))); break;
       case 'freq-type': {
@@ -1918,9 +1990,21 @@
         const type = v.type || 'daily', days = String(v.days || '').split(',').filter(x => x !== '').map(Number);
         if (type === 'weekdays' && !days.length) { toast('Pick at least one day'); return; }
         const rec = Object.assign({}, prev, { id, name: v.name.trim(), identity: v.identity.trim().replace(/^i am\s+/i, '').replace(/\.$/, ''), category: v.category, type, days,
-          perWeek: Math.min(7, Math.max(1, parseInt(v.perWeek, 10) || 1)), cue: v.cue.trim(), where: v.where.trim(), tiny: v.tiny.trim(), env: v.env.trim(), stackAfter: v.stackAfter || '' });
+          perWeek: Math.min(7, Math.max(1, parseInt(v.perWeek, 10) || 1)), cue: v.cue.trim(), where: v.where.trim(), tiny: v.tiny.trim(), env: v.env.trim(), stackAfter: v.stackAfter || '',
+          goalIds: new FormData(f).getAll('goalIds').concat((prev.goalIds || []).filter(x => !state.goals[x] || state.goals[x].deleted)) });
         commit(() => putRec('habits', rec));
         closeSheet(); toast(f.dataset.id ? 'Habit saved' : 'Habit created — start small'); break;
+      }
+      case 'goal': {
+        const name = (v.name || '').trim(); if (!name) return;
+        const id = f.dataset.id || C.uid(), prev = state.goals[id] || { createdAt: T(), order: C.liveGoals(state).length };
+        commit(() => putRec('goals', Object.assign({}, prev, { id, name, icon: (v.icon || '').trim(), desc: (v.desc || '').trim() })));
+        closeSheet(); if (!f.dataset.id) { ui.goalId = id; ui.view = 'goal'; render(); toast('Goal created — now link the habits that build it'); } else toast('Goal saved'); break;
+      }
+      case 'goal-link': {
+        const gid = f.dataset.id, on = new Set(new FormData(f).getAll('hid'));
+        commit(() => { for (const h of C.liveHabits(state, { all: true })) { const has = (h.goalIds || []).includes(gid), want = on.has(h.id); if (has !== want) putRec('habits', Object.assign({}, h, { goalIds: want ? (h.goalIds || []).concat(gid) : h.goalIds.filter(x => x !== gid) })); } });
+        closeSheet(); toast('Links saved'); break;
       }
       case 'auto-check': {
         const h = hab(f.dataset.id), sc = C.srbaiScore([v.q0, v.q1, v.q2, v.q3]);

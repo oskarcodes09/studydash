@@ -3,7 +3,7 @@
   'use strict';
 
   const DAY = 86400000;
-  const COLLECTIONS = ['subjects', 'calEvents', 'eventMeta', 'tasks', 'sessions', 'exams', 'habits', 'habitLogs', 'inbox', 'quits', 'rules'];
+  const COLLECTIONS = ['subjects', 'calEvents', 'eventMeta', 'tasks', 'sessions', 'exams', 'habits', 'habitLogs', 'inbox', 'quits', 'rules', 'goals'];
   const PALETTE = ['#818cf8', '#2dd4bf', '#f472b6', '#fbbf24', '#60a5fa', '#a78bfa', '#34d399', '#fb7185', '#f97316', '#22d3ee'];
   const TOPIC_STATUSES = ['not_started', 'in_progress', 'revised', 'needs_revision'];
 
@@ -44,7 +44,7 @@
       habits: {},    // id -> habit definition
       habitLogs: {}, // 'habitId|YYYY-MM-DD' -> completion (deleted:true = unchecked)
       inbox: {},     // id -> someday / personal reminder
-      quits: {}, rules: {},     // id -> things you're quitting: {name, since, goalDays, slips[], longestMs}
+      quits: {}, rules: {}, goals: {},     // id -> things you're quitting: {name, since, goalDays, slips[], longestMs}
       timer: null,   // {subjectId, taskRef, startedAt} or null
       timerUpdatedAt: 0,
       meta: { lastCalendarSync: 0 }
@@ -708,6 +708,33 @@
     return rows.map(r => r.map(q).join(',')).join('\n');
   }
 
+  /* ---------- Goals → Habits ----------
+     A goal is the outcome; habits are the daily/weekly inputs. A habit can feed several goals.
+     Goal progress = average consistency of its active linked habits (each habit weighs the same),
+     so one daily habit can't drown out a 3×/week one. */
+  function liveGoals(state) { return Object.values(state.goals || {}).filter(g => !g.deleted).sort((a, b) => (a.order ?? a.createdAt ?? 0) - (b.order ?? b.createdAt ?? 0)); }
+  function goalIdsOf(state, h) { return (h.goalIds || []).filter(id => state.goals && state.goals[id] && !state.goals[id].deleted); }
+  function goalHabits(state, gid, opts) { return liveHabits(state, opts).filter(h => (h.goalIds || []).includes(gid)); }
+  function goalProgress(state, g, nowT, weekStartsOn) {
+    nowT = nowT || Date.now();
+    const hs = goalHabits(state, g.id).filter(h => h.status === 'active'), k = dayKey(nowT);
+    const per = hs.map(h => ({ h, c28: habitConsistency(state, h, nowT, 28, weekStartsOn), c7: habitConsistency(state, h, nowT, 7, weekStartsOn),
+      today: habitScheduledOn(state, h, nowT, weekStartsOn), done: !!habitLog(state, h.id, k) }));
+    const avg = key => { const v = per.filter(x => x.h.type !== 'once' && x[key].pct != null).map(x => x[key].pct); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
+    const st = habitStreaks(state, hs, nowT);
+    return { habits: per, count: hs.length, pct: avg('c28'), pct7: avg('c7'),
+      todayOf: per.filter(x => x.today).length, todayDone: per.filter(x => x.today && x.done).length, streak: st.current, total: st.total };
+  }
+  /** Last n days for one habit: 'done' | 'tiny' | 'miss' (expected, not done) | 'off' (not expected) | 'pre' (before start). Oldest first. */
+  function habitRecent(state, h, nowT, n) {
+    const today = startOfDay(nowT || Date.now()), out = [];
+    for (let i = (n || 7) - 1; i >= 0; i--) {
+      const t = addDays(today, -i), l = habitLog(state, h.id, dayKey(t));
+      out.push({ t, s: l ? (l.tiny ? 'tiny' : 'done') : t < habitStart(h) ? 'pre' : habitExpected(h, t) && t < today ? 'miss' : 'off' });
+    }
+    return out;
+  }
+
   /* ---------- Habit heatmap (GitHub / LeetCode style) ---------- */
   /** Daily and weekday habits are "expected" on their scheduled days while active; weekly and one-time habits never are (only completions count). */
   function habitExpected(h, t) {
@@ -771,7 +798,7 @@
     upcomingExams, examProgress, sessionsCsv, taskProgress, todayTasks,
     sessionKind, taskCategory, sessionCategory, taskMs, taskTimeById, tasksDoneIn, dayStats, weekStats, monthStats, activeDaySet, ENERGY, STAGE_E, MOON_E, milestones,
     habitStartDay: habitStart, dayKey, fromDayKey, POINTS, STAGES, MOONS, liveHabits, habitLog, habitLogs, habitScheduledOn, weekCount, habitConsistency, levelUpReady, growth,
-    habitExpected, habitDay, heatLevel, habitHeatmap, habitStreaks,
+    habitExpected, habitDay, heatLevel, habitHeatmap, habitStreaks, liveGoals, goalIdsOf, goalHabits, goalProgress, habitRecent,
     liveRules, QUIT_STEPS, URGE_CAMPS, urgeClimb, liveQuits, quitStats, quitReset, quitUrge, quitStart,
     liveInbox, inboxReviewDue, AUTO_K, SRBAI, MAX_FORMING, estAutomaticity, habitPhase, autoCheckDue, srbaiScore, newHabitReadiness
   };
