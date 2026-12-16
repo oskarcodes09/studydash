@@ -896,7 +896,7 @@
         <div class="gp-kv"><div><span>LAST 7 DAYS</span><b>${pctTxt(p.pct7)}</b></div><div><span>TODAY</span><b class="${p.todayOf && p.todayDone === p.todayOf ? 'up' : ''}">${p.todayOf ? p.todayDone + '/' + p.todayOf : '—'}</b></div><div><span>STREAK</span><b>${p.streak}<small> D</small></b></div><div><span>TOTAL DONE</span><b>${p.total}</b></div></div>
         <div class="small faint" style="margin-top:8px">Average of the linked habits. Each habit weighs the same; a missed day lowers it a little, it never resets.</div></div>
       <div class="section-t">HABITS FOR THIS GOAL <span class="faint">${active.length}</span><span class="grow"></span><button class="btn sm ghost" data-action="new-habit-goal" data-id="${esc(g.id)}">${ICON.plus} NEW</button></div>`;
-    h += active.length ? `<div class="list">${active.map(x => habitRow(x, { progress: true, goals: false })).join('')}</div>`
+    h += active.length ? `<div class="list">${stackOrder(active).map(x => habitRow(x.h, { progress: true, goals: false, stacked: x.stacked })).join('')}</div>`
       : `<div class="card empty-line" style="text-align:left">No habits linked yet. Which small daily or weekly action moves this goal forward?</div>`;
     h += `<button class="btn block ghost" style="margin-top:8px" data-action="link-habits" data-id="${esc(g.id)}">LINK EXISTING HABITS</button>`;
     if (inactive.length) h += `<div class="section-t">PAUSED / ARCHIVED</div><div class="list">${inactive.map(x => `<div class="item dim" data-action="open-habit" data-id="${esc(x.id)}"><div class="grow"><div class="title">${esc(x.name)}</div><div class="sub">${x.status.toUpperCase()} · ${C.habitLogs(state, x.id).length} TIMES DONE</div></div></div>`).join('')}</div>`;
@@ -918,6 +918,13 @@
         <button class="btn primary block" type="submit" style="margin-top:12px">Save links</button></form>` : `<div class="card empty-line">No habits yet.</div><button class="btn primary block" data-action="new-habit-goal" data-id="${esc(gid)}">${ICON.plus} NEW HABIT</button>`}`);
   }
 
+  /** Any habit list in stacking order: a stacked habit follows its anchor when both are in the list. */
+  function stackOrder(hs) {
+    const ids = new Set(hs.map(h => h.id)), out = [], seen = new Set();
+    const place = h => { if (seen.has(h.id)) return; seen.add(h.id); out.push({ h, stacked: !!(h.stackAfter && ids.has(h.stackAfter)) }); hs.filter(x => x.stackAfter === h.id).forEach(place); };
+    hs.filter(h => !(h.stackAfter && ids.has(h.stackAfter))).forEach(place); hs.forEach(place);
+    return out;
+  }
   /** Today's habits in stacking order (stacked habits follow their anchor). */
   function todaysHabits() {
     const now = T(), hs = C.liveHabits(state).filter(h => h.status === 'active' && C.habitScheduledOn(state, h, now, state.settings.weekStartsOn));
@@ -939,15 +946,12 @@
       h += `<div class="card"><div class="card-t" style="margin-bottom:6px">START SMALL</div><div class="small muted" style="line-height:1.6">Pick <b>one</b> habit that's almost too easy. Tie it to something you already do every day ("after I make coffee…"). Each time you do it, your system grows. Missed days never take anything away.</div><div class="btns"><button class="btn primary" data-action="new-habit">${ICON.plus} FIRST HABIT</button></div></div>`;
       return h + `<button class="fab" data-action="new-habit" aria-label="New habit">${ICON.plus}</button>`;
     }
-    h += `<div class="section-t">TODAY <span class="faint">${doneN}/${today.length}</span></div>`;
-    h += today.length ? `<div class="list">${today.map(x => habitRow(x.h, { stacked: x.stacked })).join('')}</div>${today.length && doneN === today.length ? '<div class="allset">ALL SET FOR TODAY.</div>' : ''}` : `<div class="card empty-line">NOTHING SCHEDULED TODAY</div>`;
+    // Goals are the entry point; habits are checked inside their goal. Habits without a goal stay reachable here.
     const loose = active.filter(x => !C.goalIdsOf(state, x).length);
-    if (C.liveGoals(state).length && loose.length) h += `<div class="small faint" style="margin:6px 2px 0">${loose.length} habit${loose.length > 1 ? 's are' : ' is'} not linked to a goal yet — open a goal and tap “Link existing habits”.</div>`;
+    if (loose.length) h += `<div class="section-t">NO GOAL YET <span class="faint">${loose.length}</span></div><div class="list">${stackOrder(loose).map(x => habitRow(x.h, { progress: true, goals: false, stacked: x.stacked })).join('')}</div>${C.liveGoals(state).length ? '<div class="small faint" style="margin:6px 2px 0">Link these from a goal → “Link existing habits”, or via Edit on the habit.</div>' : ''}`;
     h += readinessCard();
     h += quitsSection();
     h += activityCard(all);
-    const later = active.filter(x => !today.some(t => t.h.id === x.id));
-    if (later.length) h += `<div class="section-t">NOT TODAY</div><div class="list">${later.map(x => `<div class="item dim" data-action="open-habit" data-id="${esc(x.id)}"><span class="bar" style="background:${esc(catColor(x.category))}"></span><div class="grow"><div class="title">${esc(x.name)}</div><div class="sub">${FREQ_LABEL(x)}${x.type === 'weekly' ? ' · TARGET MET THIS WEEK' : ''}</div></div></div>`).join('')}</div>`;
     const sec = (key, label, list) => list.length ? `<div class="section-t" data-action="toggle-hsec" data-s="${key}" style="cursor:pointer">${label} (${list.length}) ${ui.hOpen?.[key] ? '▾' : '▸'}</div>${ui.hOpen?.[key] ? `<div class="list">${list.map(x => `<div class="item dim" data-action="open-habit" data-id="${esc(x.id)}"><span class="bar" style="background:${esc(catColor(x.category))}"></span><div class="grow"><div class="title">${esc(x.name)}</div><div class="sub">${C.habitLogs(state, x.id).length} TIMES DONE</div></div></div>`).join('')}</div>` : ''}` : '';
     h += sec('paused', 'PAUSED', paused) + sec('archived', 'ARCHIVED', archived);
     return h + `<button class="fab" data-action="new-habit" aria-label="New habit">${ICON.plus}</button>`;
