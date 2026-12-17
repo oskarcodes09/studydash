@@ -16,7 +16,7 @@
   /* ================= State ================= */
   let state = load();
   const ui = {
-    view: 'home', calMode: 'week', calDate: Date.now(), showAllEvents: false,
+    view: 'dash', space: 'dash', calMode: 'week', calDate: Date.now(), showAllEvents: false,
     taskWeek: C.startOfWeek(Date.now(), state.settings.weekStartsOn), taskFilter: 'all',
     statWeek: C.startOfWeek(Date.now(), state.settings.weekStartsOn), donutRange: 'week',
     syncing: false, syncError: '', lastSync: 0, showPastExams: false, hOpen: {}, inboxFilter: 'open'
@@ -298,6 +298,7 @@
       await Auth.request(extraWrite);
       toast('Connected to Google');
       await runSync({ calendar: true, force: true, manual: true });
+      const gw = gymWin(); if (gw) gw.PLShell.sync();
     } catch (e) {
       if (e.message !== 'not configured' && e.message !== 'gsi not loaded') {
         toast(e.message === 'popup_failed_to_open' || e.message === 'popup_failed'
@@ -337,9 +338,50 @@
   }, 1000);
 
   /* ================= Rendering ================= */
-  const TITLES = { home: 'ORBIT', calendar: 'CALENDAR', tasks: 'TASKS', subjects: 'SUBJECTS', exams: 'EXAMS', analytics: 'ANALYTICS', habits: 'HABITS', goal: 'GOAL', inbox: 'INBOX', more: 'MORE' };
+  const TITLES = { dash: 'ORBIT', profile: 'PROFILE', home: 'TODAY', calendar: 'CALENDAR', tasks: 'TASKS', subjects: 'SUBJECTS', exams: 'EXAMS', analytics: 'ANALYTICS', habits: 'HABITS', goal: 'GOAL', inbox: 'INBOX', more: 'MORE' };
   let lastView = null;
+  /* ================= Shell: Home · Tasks · Gym · Profile ================= */
+  const spaceOf = view => view === 'dash' ? 'dash' : view === 'profile' ? 'profile' : 'tasks';
+  const SUBTAB = { goal: 'habits', subjects: 'more', exams: 'more', analytics: 'more' };
+  let gymFrame = null;
+  function satPx() { const p = $('#satProbe'); return p ? parseFloat(getComputedStyle(p).paddingTop) || 0 : 0; }
+  function gymWin() { try { return gymFrame && gymFrame.contentWindow && gymFrame.contentWindow.PLShell ? gymFrame.contentWindow : null; } catch (e) { return null; } }
+  function ensureGym() {
+    if (gymFrame) return gymFrame;
+    gymFrame = document.createElement('iframe');
+    gymFrame.title = 'Gym'; gymFrame.src = 'physiquelog/?embed=1';
+    gymFrame.addEventListener('load', () => { try { gymFrame.contentDocument.documentElement.style.setProperty('--sat', satPx() + 'px'); } catch (e) { } });
+    $('#gymHost').appendChild(gymFrame);
+    return gymFrame;
+  }
+  function gymDo(fn) { ensureGym(); const w = gymWin(); if (w) return fn(w.PLShell); gymFrame.addEventListener('load', () => { const x = gymWin(); x && fn(x.PLShell); }, { once: true }); }
+  function setSpace(sp, sub) {
+    closeSheet();
+    if (sp === 'gym') { ui.space = 'gym'; ensureGym(); if (sub) gymDo(pl => pl.go(sub)); }
+    else if (sp === 'tasks') { ui.space = 'tasks'; if (spaceOf(ui.view) !== 'tasks') ui.view = ui.tasksView || 'home'; }
+    else { ui.space = sp; ui.view = sp; }
+    render();
+  }
+  window.OrbitShell = {
+    token: () => Auth.valid() ? { token: Auth.token, exp: Auth.exp, scopes: Auth.scopes } : null,
+    everConnected: () => Auth.everConnected(),
+    signIn: () => connectGoogle(),
+    openProfile: () => setSpace('profile'),
+  };
+  window.addEventListener('storage', e => { if (e.key === 'pl:summary' && ui.view === 'dash' && ui.space === 'dash' && $('#sheetRoot').classList.contains('hidden')) render(); });
+
   function render() {
+    if (ui.space !== 'gym') ui.space = spaceOf(ui.view);
+    if (ui.space === 'tasks') ui.tasksView = ui.view;
+    document.body.classList.toggle('space-gym', ui.space === 'gym');
+    $('#gymHost').classList.toggle('hidden', ui.space !== 'gym');
+    $('#subnav').classList.toggle('hidden', ui.space !== 'tasks');
+    const sv = SUBTAB[ui.view] || ui.view;
+    document.querySelectorAll('#subnav button').forEach(b => b.classList.toggle('active', b.dataset.view === sv));
+    document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('active', b.dataset.space === ui.space));
+    if (ui.space === 'gym') { renderStatus(); return; }
+    const tb = $('.topbar'); if (tb) document.documentElement.style.setProperty('--tb-h', tb.offsetHeight + 'px');
+    const gear = document.querySelector('.topbar [data-action=open-settings]'); if (gear) gear.style.visibility = ui.space === 'tasks' ? '' : 'hidden';
     const v = $('#view');
     const scrollY = window.scrollY;
     v.innerHTML = VIEWS[ui.view]();
@@ -348,8 +390,6 @@
     if (lastView !== ui.view) { v.classList.remove('enter'); void v.offsetWidth; v.classList.add('enter'); window.scrollTo(0, 0); lastView = ui.view; }
     else window.scrollTo(0, scrollY);
     $('#viewTitle').textContent = TITLES[ui.view];
-    const navView = ['subjects', 'exams', 'analytics'].includes(ui.view) ? 'more' : ui.view === 'goal' ? 'habits' : ui.view;
-    document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('active', b.dataset.view === navView));
     renderStatus(); renderBanner();
     maybeAutoPrompt();
     if (ui.view === 'calendar' && (ui.calJump || entered)) { ui.calJump = false; requestAnimationFrame(() => { const t = document.querySelector('#view .group-h.today, #view .month .day.today'); if (t) window.scrollTo(0, Math.max(0, t.getBoundingClientRect().top + window.scrollY - ($('.topbar')?.offsetHeight || 60) - 56)); }); }
@@ -434,6 +474,73 @@
   const VIEWS = {};
 
   /* ----- Dashboard ----- */
+  /* ----- Dashboard: one look at both sections ----- */
+  function gymSummary() { try { const x = JSON.parse(localStorage.getItem('pl:summary')); return x && x.date === todayKey() ? x : x ? Object.assign(x, { stale: true }) : null; } catch (e) { return null; } }
+  const ICO_T = '<svg viewBox="0 0 24 24"><path d="m4 6.5 2 2 3.5-3.5M4 15.5l2 2 3.5-3.5M13 7h7M13 16h7"/></svg>';
+  const ICO_G = '<svg viewBox="0 0 24 24"><path d="M6.5 7v10M17.5 7v10M3.5 9.5v5M20.5 9.5v5M6.5 12h11"/></svg>';
+  const kgf = (v, d) => v == null ? '—' : v.toFixed(d == null ? 1 : d).replace('.', ',');
+  VIEWS.dash = function () {
+    const now = T(), hour = new Date(now).getHours(), tt = C.todayTasks(state, now), hb = todaysHabits(), hDone = hb.filter(x => C.habitLog(state, x.h.id, todayKey())).length;
+    const ev = C.agenda(state, now, C.addDays(C.startOfDay(now), 1)).filter(e => !e.allDay && e.end > now)[0];
+    const ds = C.dayStats(state, now, null, now), g = gymSummary();
+    if (!g) setTimeout(ensureGym, 800); // warm the Gym section so its overview appears
+    const greet = hour < 6 ? 'Good night.' : hour < 12 ? 'Good morning.' : hour < 18 ? 'Good afternoon.' : 'Good evening.';
+    const gymToday = !g || g.stale ? null : g.trained === false ? 'Rest day' : g.setsDone || g.sets ? (g.trainType || 'Workout') : g.trainType ? g.trainType : null;
+    const line = [tt.total ? `${tt.total - tt.done} task${tt.total - tt.done === 1 ? '' : 's'} left` : '', hb.length ? `${hb.length - hDone} habit${hb.length - hDone === 1 ? '' : 's'} to go` : '', gymToday ? gymToday.toLowerCase() === 'rest day' ? 'rest day' : gymToday + ' day' : ''].filter(Boolean).join(' · ');
+    const dur = ms => { const m = Math.round(ms / 60000); return m >= 60 ? Math.floor(m / 60) + 'h ' + String(m % 60).padStart(2, '0') + 'm' : m + 'm'; };
+    let h = `<div class="dash">
+      <header class="dash-hello"><div class="dash-date">${esc(new Date(now).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }).toUpperCase())}</div><h1>${greet}</h1>${line ? `<p>${esc(line)}</p>` : ''}</header>
+      <div class="space-grid">
+        <button class="space-card sc-tasks" data-action="space" data-space="tasks" style="--sc:var(--accent)">
+          <div class="sc-head"><span class="sc-ico">${ICO_T}</span><span class="sc-name">Tasks</span><span class="sc-go">›</span></div>
+          <div class="sc-big">${tt.total ? `${tt.done}<small>/${tt.total}</small>` : tt.list.length ? tt.list.length + '<small> open</small>' : '0'}</div>
+          <div class="sc-cap">${tt.total ? 'DUE TODAY, DONE' : 'TASKS'}${tt.overdue ? ` · <span class="down">${tt.overdue} OVERDUE</span>` : ''}</div>
+          <div class="sc-rows">
+            <div><span>NEXT</span><b>${ev ? esc(fmtTime(ev.start) + ' ' + ev.title) : 'Nothing scheduled'}</b></div>
+            <div><span>HABITS</span><b>${hb.length ? `${hDone}/${hb.length} today` : '—'}</b></div>
+            <div><span>FOCUS</span><b>${ds.focus ? dur(ds.focus) : '—'}</b></div></div>
+        </button>
+        <button class="space-card sc-gym" data-action="space" data-space="gym" style="--sc:var(--c-study)">
+          <div class="sc-head"><span class="sc-ico">${ICO_G}</span><span class="sc-name">Gym</span><span class="sc-go">›</span></div>
+          <div class="sc-big">${gymToday ? esc(gymToday) : '<span class="faint">—</span>'}</div>
+          <div class="sc-cap">${!g ? 'OPEN GYM TO LOAD' : g.stale ? 'NOTHING LOGGED TODAY' : g.sets ? `TODAY · ${g.setsDone}/${g.sets} SETS LOGGED` : g.trained === false ? 'TODAY · RECOVERY' : 'TODAY · NOT LOGGED YET'}</div>
+          <div class="sc-rows">
+            <div><span>WEIGHT</span><b>${g && g.weight ? `${kgf(g.weight.trend)} kg${g.weight.rate != null ? ` <em>${(g.weight.rate * 7 >= 0 ? '+' : '−') + kgf(Math.abs(g.weight.rate * 7), 2)}/wk</em>` : ''}` : '—'}</b></div>
+            <div><span>CARDIO</span><b>${g && g.cardio.goal ? `${g.cardio.n}/${g.cardio.goal} this week` : g ? g.cardio.min + ' min this week' : '—'}</b></div>
+            <div><span>SLEEP</span><b>${g && !g.stale && (g.sleep.score != null || g.sleep.h != null) ? [g.sleep.score != null ? g.sleep.score + '/100' : '', g.sleep.h != null ? kgf(g.sleep.h) + ' h' : ''].filter(Boolean).join(' · ') : '<span class="faint">not logged</span>'}</b></div></div>
+        </button>
+      </div>`;
+    h += `<div class="dash-quick">
+      <button class="dq" data-action="new-task">${ICON.plus}<span>Task</span></button>
+      <button class="dq" data-action="gym-checkin"><svg viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z"/></svg><span>Check-in</span></button>
+      <button class="dq" data-action="space" data-space="gym" data-sub="training">${ICO_G}<span>Workout</span></button>
+      <button class="dq" data-action="goto" data-view="habits"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/></svg><span>Habits</span></button></div>`;
+    // rules I live by — they apply to both sections
+    const rules = C.liveRules(state);
+    h += rules.length ? `<div class="card glass rules" data-action="open-rules"><div class="row between"><div class="card-t">RULES I LIVE BY</div><span class="faint small">EDIT ›</span></div>
+      <ol class="rules-l">${rules.map((r, i) => `<li><span class="rn">${String(i + 1).padStart(2, '0')}</span><span>${esc(r.text)}</span></li>`).join('')}</ol></div>`
+      : `<button class="card glass rules empty" data-action="open-rules"><span class="card-t">RULES I LIVE BY</span><span class="faint small">+ WRITE YOUR RULES</span></button>`;
+
+    return h + '</div>';
+  };
+  VIEWS.profile = function () {
+    const g = gymSummary(), on = Auth.valid(), ever = Auth.everConnected();
+    const row = (action, title, sub, extra) => `<button class="pf-row" data-action="${action}" ${extra || ''}><div class="grow"><b>${title}</b>${sub ? `<span>${sub}</span>` : ''}</div><span class="faint">›</span></button>`;
+    return `<div class="dash">
+      <header class="dash-hello"><div class="dash-date">ACCOUNT</div><h1>Profile</h1><p>One sign-in and one place for the settings of both sections.</p></header>
+      <div class="pf-card">
+        <div class="pf-acc"><span class="dot ${on ? 'on' : ever ? 'err' : ''}"></span><div class="grow"><b>Google</b><span>${on ? 'Signed in · Tasks and Gym sync through your own Drive' : ever ? 'Session expired — sign in again to resume sync' : 'Not signed in · data stays on this device'}</span></div></div>
+        <div class="pf-sync"><div><span>TASKS</span><b>${esc($('#syncStatus') ? $('#syncStatus').textContent : '')}</b></div><div><span>GYM</span><b>${g ? (g.synced ? 'Syncing with Drive' : 'This device only') : '—'}</b></div></div>
+        ${on ? `<button class="btn ghost block" data-action="sign-out">Sign out</button>` : `<button class="btn primary block" data-action="welcome-google">${ever ? 'Sign in again' : 'Continue with Google'}</button>`}
+      </div>
+      <div class="pf-sec">TASKS</div>
+      <div class="pf-list">${row('tasks-settings', 'Settings', 'Calendars, categories, week start, sign-in method')}${row('goto', 'Subjects, exams & analytics', '', 'data-view="more"')}${row('open-rules', 'Rules I live by', C.liveRules(state).length + ' rules')}</div>
+      <div class="pf-sec">GYM</div>
+      <div class="pf-list">${row('space', 'Settings & data', 'Targets, exercises, backup, export', 'data-space="gym" data-sub="more"')}${row('gym-checkin', 'Daily check-in', 'Weight, sleep, Garmin score, training')}</div>
+      <p class="pf-fine">Orbit keeps your data on this device and, when signed in, in a private app folder in your own Google Drive. No passwords or secrets are stored in the app.</p>
+    </div>`;
+  };
+
   VIEWS.home = function () {
     const now = T(), wso = state.settings.weekStartsOn, wStart = ws(now), dStart = C.startOfDay(now), dEnd = C.addDays(dStart, 1);
     const cat = ui.statCat || null, g = C.growth(state, now), today = C.dayStats(state, now, null, now), wk = C.weekStats(state, wStart, null, now, wso);
@@ -456,12 +563,6 @@
       <div class="hello-t">${greet}${state.settings.name ? ', ' + esc(state.settings.name) : ''}.</div>
       <div class="hello-s">${today.study ? `<b>${H1(today.study)}h</b> studied` : 'No study logged yet'} · <b>${tt.done}/${tt.total}</b> tasks today</div>
       ${cur || next ? `<div class="ochips">${cur ? evChip(cur, 'NOW · until ' + fmtTime(cur.end) + ' ·') : ''}${next ? evChip(next, fmtTime(next.start) + ' (in ' + inMin(next.start - now) + ') ·') : ''}</div>` : ''}</div>`;
-
-    // B · rules I live by
-    const rules = C.liveRules(state);
-    h += rules.length ? `<div class="card glass rules" data-action="open-rules"><div class="row between"><div class="card-t">RULES I LIVE BY</div><span class="faint small">EDIT ›</span></div>
-      <ol class="rules-l">${rules.map((r, i) => `<li><span class="rn">${String(i + 1).padStart(2, '0')}</span><span>${esc(r.text)}</span></li>`).join('')}</ol></div>`
-      : `<button class="card glass rules empty" data-action="open-rules"><span class="card-t">RULES I LIVE BY</span><span class="faint small">+ WRITE YOUR RULES</span></button>`;
 
     // C · overview
     const prevToday = C.dayStats(state, C.addDays(now, -7), null, now);
@@ -1677,8 +1778,14 @@
     if (['toggle-block', 'toggle-task', 'mark-study', 'set-cat', 'habit-check', 'habit-day', 'step-toggle', 'step-del', 'pick-color', 'topic-cycle', 'topic-del'].includes(a)) ev.stopPropagation();
     if (el.tagName === 'A' && d.action) ev.preventDefault();
     switch (a) {
-      case 'goto': closeSheet(); ui.view = d.view; render(); break;
+      case 'goto': closeSheet(); ui.view = d.view; ui.space = spaceOf(d.view); render(); break;
+      case 'space': setSpace(d.space, d.sub); break;
+      case 'gym-checkin': setSpace('gym'); gymDo(pl => pl.checkIn()); break;
+      case 'welcome-google': localStorage.setItem('orbit:welcomed', '1'); $('#welcome').classList.add('hidden'); connectGoogle(); break;
+      case 'welcome-local': localStorage.setItem('orbit:welcomed', '1'); $('#welcome').classList.add('hidden'); break;
+      case 'sign-out': if (confirm('Sign out of Google on this device? Your data stays here. Sync for Tasks and Gym pauses until you sign in again.')) { Auth.revoke(); ['pl:token', 'pl:connected'].forEach(k => localStorage.removeItem(k)); render(); toast('Signed out'); } break;
       case 'open-settings': openSettings(); break;
+      case 'tasks-settings': openSettings(); break;
       case 'setup-help': openSetupHelp(); break;
       case 'close-sheet': closeSheet(); break;
       case 'connect': connectGoogle(); break;
@@ -2116,6 +2223,8 @@
 
   importRulesFromHash();
   Auth.init();
+  { const hasData = C.liveHabits(state, { all: true }).length || Object.keys(state.tasks || {}).length || Object.keys(state.calEvents || {}).length;
+    if (!Auth.everConnected() && !hasData && !localStorage.getItem('orbit:welcomed') && !localStorage.getItem('pl:connected')) $('#welcome').classList.remove('hidden'); }
   render();
   if (Auth.valid()) runSync({ calendar: Auth.justRedirected ? true : undefined, force: true, manual: !!Auth.justRedirected });
 

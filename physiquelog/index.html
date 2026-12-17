@@ -493,9 +493,25 @@ h1,h2,h3{letter-spacing:-.01em}
 .cdots i{width:10px;height:10px;border-radius:2px;border:1px solid var(--border-strong)}
 .cdots i.on{background:var(--c-cardio);border-color:var(--c-cardio)}
 .cdots i.now{outline:1px solid var(--text-3);outline-offset:1px}
+/* ---------- embedded in the Orbit shell ---------- */
+html.embed{--sab:0px}
+html.embed main{padding-bottom:32px}
+html.embed .bottomnav{position:sticky;top:calc(var(--top-h) + var(--sat));left:auto;right:auto;bottom:auto;transform:none;width:auto;height:40px;z-index:29;
+  display:flex;gap:18px;padding:0 var(--sp4);margin:0;border:0;border-bottom:1px solid var(--border);border-radius:0;box-shadow:none;
+  background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);overflow-x:auto;scrollbar-width:none}
+html.embed .bottomnav::-webkit-scrollbar{display:none}
+html.embed .bottomnav a{flex-direction:row;min-height:40px;font-size:11px;letter-spacing:.1em;text-transform:uppercase;font-weight:600;white-space:nowrap}
+html.embed .bottomnav a svg{display:none}
+html.embed .bottomnav a.on{color:var(--text);box-shadow:inset 0 -2px 0 var(--accent)}
+html.embed .topbar{min-height:calc(var(--top-h) + var(--sat))}
+html.embed #cloudChip{display:none!important}
+@media (min-width:820px){html.embed .bottomnav{left:auto;bottom:auto;transform:none;width:auto;height:40px;border-radius:0;box-shadow:none;border:0;border-bottom:1px solid var(--border)}}
 </style>
 </head>
 <body>
+<script>/* Inside the Orbit shell (Gym section): no own bottom nav, shared sign-in */
+window.PL_EMBED = new URLSearchParams(location.search).has('embed') && window.parent !== window;
+if (window.PL_EMBED) document.documentElement.classList.add('embed');</script>
 <div id="app">
   <header class="topbar" id="topbar">
     <span id="tbBack"></span>
@@ -1461,7 +1477,24 @@ function parseRoute() {
   let [a, b = ''] = h.split('/'); if (LEGACY[a]) [a, b = ''] = LEGACY[a].split('/');
   if (!VIEWS[a]) { a = 'home'; b = ''; } return { tab: a, sub: b };
 }
+/* Compact snapshot for the Orbit dashboard (same-origin localStorage; no data leaves the device). */
+let sumT = 0;
+function writeSummary() {
+  clearTimeout(sumT); sumT = setTimeout(() => { try {
+    const t = today(), d = D(), r = d.byDate.get(t) || {}, day = S.days.get(t) || {}, G = goals(), ws = weightStats(), wk = d.wMap.get(isoWeek(t).key);
+    const sets = (d.setsByDate.get(t) || []);
+    localStorage.setItem('pl:summary', JSON.stringify({ at: Date.now(), date: t,
+      trained: r.trained ?? null, trainType: day.trainType || '', sets: sets.length, setsDone: sets.filter(x => x.reps > 0).length,
+      weight: ws ? { trend: ws.trend, scale: ws.scale, rate: ws.rate, date: ws.last.date, goal: ws.goal, pred: predText(ws, true) } : null,
+      cardio: { n: wk?.cardioSessions || 0, goal: G.cardioDays || 0, min: wk?.cardioMin || 0 },
+      training: { n: wk?.sessions || 0, goal: G.sessionsWeek || 0 },
+      sleep: { h: r.sleep ?? null, score: r.sleepScore ?? null }, checkin: isNum(r.sleep) || isNum(r.sleepScore),
+      synced: Cloud.valid() }));
+  } catch (e) { } }, 300);
+}
+window.PLShell = { go: k => go(k), quick: () => quickSheet(), checkIn: () => checkInSheet(), sync: () => Cloud.sync({ force: true }), summary: writeSummary };
 function render() {
+  writeSummary();
   const r = parseRoute(); route = r; current = r.tab;
   const key = r.tab + '/' + r.sub, entering = key !== lastRoute, y = window.scrollY;
   const v = $('#view'); v.replaceChildren(); VIEWS[current](v, r.sub);
@@ -2375,7 +2408,8 @@ function demoView(v) {
 }
 
 /* ---------- shell: nav + quick button ---------- */
-$('#nav').replaceChildren(...TABS.map(([k, l, ic]) => el('a', { href: '#' + k, 'data-v': k }, svg(ic), l)));
+$('#nav').replaceChildren(...TABS.map(([k, l, ic]) => el('a', { href: '#' + k, 'data-v': k }, svg(ic), k === 'more' && window.PL_EMBED ? 'Settings' : l)));
+if (window.PL_EMBED) $('#app').insertBefore($('#nav'), $('main'));
 $('#quickBtn').append(svg('plus'));
 $('#quickBtn').addEventListener('click', quickSheet);
 $('#cloudChip').addEventListener('click', e => { e.preventDefault(); go('more'); });
@@ -2402,8 +2436,13 @@ const Cloud = (() => {
   try { const t = JSON.parse(localStorage.getItem(TK)); if (t && t.exp > Date.now() + 60000) { token = t.token; exp = t.exp; } } catch { }
 
   const configured = () => !!CFG.googleClientId;
-  const valid = () => !!token && exp > Date.now() + 60000;
-  const everConnected = () => localStorage.getItem(CONN) === '1';
+  // In the Orbit shell one Google sign-in serves both sections (same Client ID, it includes drive.appdata).
+  const shell = () => { try { return window.PL_EMBED && window.parent.OrbitShell || null; } catch { return null; } };
+  const shTok = () => { const s = shell(), t = s && s.token(); return t && t.exp > Date.now() + 60000 && /drive\.appdata/.test(t.scopes || 'drive.appdata') ? t : null; };
+  const ownValid = () => !!token && exp > Date.now() + 60000;
+  const valid = () => ownValid() || !!shTok();
+  const curTok = () => ownValid() ? token : shTok()?.token;
+  const everConnected = () => localStorage.getItem(CONN) === '1' || !!(shell() && shell().everConnected());
   function store(t, e) { token = t; exp = Date.now() + (Number(e) || 3600) * 1000; localStorage.setItem(TK, JSON.stringify({ token, exp })); localStorage.setItem(CONN, '1'); }
   function clearTok() { token = null; exp = 0; localStorage.removeItem(TK); }
 
@@ -2417,6 +2456,7 @@ const Cloud = (() => {
   }
   function authMode() { return localStorage.getItem('pl:authmode') || 'popup'; }
   function connect() {
+    if (shell()) return shell().signIn().then(() => sync({ force: true, manual: true })).catch(() => { });
     if (!configured()) { alert('Cloud sync is not configured: put your Google OAuth Client ID in config.js (see README).'); return Promise.resolve(); }
     if (authMode() === 'redirect') {
       const st = Math.random().toString(36).slice(2); localStorage.setItem('pl:oauthstate', st);
@@ -2433,6 +2473,7 @@ const Cloud = (() => {
     });
   }
   function disconnect() {
+    if (shell()) { shell().openProfile(); return; }
     if (!confirm('Disconnect cloud sync on this device? Your data stays here; other devices keep their copy.')) return;
     const t = token; clearTok(); localStorage.removeItem(CONN);
     if (t && window.google?.accounts?.oauth2) google.accounts.oauth2.revoke(t, () => { });
@@ -2441,7 +2482,7 @@ const Cloud = (() => {
 
   async function g(url, opts = {}) {
     if (!valid()) throw Object.assign(new Error('Not signed in'), { auth: true });
-    const r = await fetch(url, { ...opts, headers: { Authorization: 'Bearer ' + token, ...(opts.headers || {}) } });
+    const r = await fetch(url, { ...opts, headers: { Authorization: 'Bearer ' + curTok(), ...(opts.headers || {}) } });
     if (r.status === 401) { clearTok(); throw Object.assign(new Error('Session expired'), { auth: true }); }
     if (!r.ok) { let m = r.status + ''; try { const j = await r.json(); m = j.error?.message || m; } catch { } throw Object.assign(new Error(m), { status: r.status }); }
     return r;

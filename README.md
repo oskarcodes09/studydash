@@ -1,3 +1,20 @@
+# Orbit — Tasks + Gym in one app
+
+Orbit is one personal app with two sections:
+
+- **Tasks** (`/`): calendar, tasks, habits & goals, inbox, analytics.
+- **Gym** (`/physiquelog/`, shown inside Orbit as the Gym section): workouts, bodyweight trend, sleep/Garmin score, cardio, photos.
+
+Structure: **Welcome / sign-in → Home dashboard → Tasks or Gym**, with a shared Profile.
+Bottom navigation: Home · Tasks · Gym · Profile. Each section has its own tabs right under the header.
+
+How the two parts work together
+- One Google sign-in (browser token flow, public Client ID, no secret). The Gym section uses the shell's token
+  (`window.OrbitShell`), so there is no second login. Physique Log still works on its own at `/physiquelog/`.
+- Data is unchanged and stays separate: Tasks in `localStorage` + `studydash-data.json`, Gym in IndexedDB +
+  `physiquelog-data.json`, both in the same private Drive app folder. Nothing is migrated or rewritten.
+- The Gym section writes a small same-origin summary (`pl:summary`) that the Home dashboard reads.
+
 # StudyDash
 
 A personal study dashboard PWA: Google Calendar study blocks become tasks, plus your exams, subjects, tracked study time and analytics. It installs on iPhone and Mac and syncs between them.
