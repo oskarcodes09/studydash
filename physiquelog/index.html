@@ -506,6 +506,23 @@ html.embed .bottomnav a.on{color:var(--text);box-shadow:inset 0 -2px 0 var(--acc
 html.embed .topbar{min-height:calc(var(--top-h) + var(--sat))}
 html.embed #cloudChip{display:none!important}
 @media (min-width:820px){html.embed .bottomnav{left:auto;bottom:auto;transform:none;width:auto;height:40px;border-radius:0;box-shadow:none;border:0;border-bottom:1px solid var(--border)}}
+/* essentials */
+.quick.q4{grid-template-columns:repeat(2,1fr)}
+@media (min-width:560px){.quick.q4{grid-template-columns:repeat(4,1fr)}}
+.ess{padding:4px 16px}
+.ess-row{display:flex;align-items:center;gap:12px;width:100%;text-align:left;font:inherit;color:var(--text);background:none;border:0;border-bottom:1px solid var(--border);padding:14px 0;cursor:pointer}
+.ess-row:last-child{border-bottom:0}
+.ess-v{font-size:var(--fs-xl);font-weight:700;margin-top:4px;font-variant-numeric:tabular-nums}
+.ess-v small{font-size:var(--fs-xs);font-weight:500;color:var(--text-3)}
+.ess .cdots{margin:0;flex:none}
+.cdots i.half{background:color-mix(in srgb,var(--c-steps) 40%,transparent);border-color:transparent}
+.ess-row:first-child .cdots i.on{background:var(--c-steps);border-color:var(--c-steps)}
+.cdots i.kc{background:var(--good);border-color:var(--good)}
+.cdots i.miss{border-color:var(--bad)}
+.kc-row{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:16px}
+.btn.kc{height:64px;font-size:var(--fs-lg);font-weight:700}
+.btn.kc.yes.on{background:var(--good);color:#0a0b0d;border-color:var(--good)}
+.btn.kc.no.on{border-color:var(--bad);color:var(--bad)}
 </style>
 </head>
 <body>
@@ -1489,12 +1506,13 @@ function writeSummary() {
       cardio: { n: wk?.cardioSessions || 0, goal: G.cardioDays || 0, min: wk?.cardioMin || 0 },
       training: { n: wk?.sessions || 0, goal: G.sessionsWeek || 0 },
       sleep: { h: r.sleep ?? null, score: r.sleepScore ?? null }, checkin: isNum(r.sleep) || isNum(r.sleepScore),
-      synced: Cloud.valid() }));
+      synced: Cloud.valid(), mode: gymMode(), steps: num(day.steps) ?? null, kcal: day.kcalHit || '',
+      ...(() => { const e = essStats(t); return { stepsAvg: e.stepsAvg, stepsGoal: G.steps || 0, kc7: e.kc7, kc30: e.kc30 }; })() }));
   } catch (e) { } }, 300);
 }
-window.PLShell = { go: k => go(k), quick: () => quickSheet(), checkIn: () => checkInSheet(), sync: () => Cloud.sync({ force: true }), summary: writeSummary };
+window.PLShell = { weight: () => weightSheet(), kcal: () => kcalSheet(), cardio: () => cardioSheet(), steps: () => stepsSheet(), mode: () => gymMode(), go: k => go(k), quick: () => quickSheet(), checkIn: () => checkInSheet(), sync: () => Cloud.sync({ force: true }), summary: writeSummary };
 function render() {
-  writeSummary();
+  buildNav(); writeSummary();
   const r = parseRoute(); route = r; current = r.tab;
   const key = r.tab + '/' + r.sub, entering = key !== lastRoute, y = window.scrollY;
   const v = $('#view'); v.replaceChildren(); VIEWS[current](v, r.sub);
@@ -1539,11 +1557,12 @@ function quickSheet() {
   Sheet.open(el('div', {}, el('h2', {}, 'Log'), el('p', { class: 'sub' }, fmtDate(t, { weekday: 'long', day: 'numeric', month: 'long' })),
     el('div', { class: 'list' },
       act('scale', '--c-weight', 'Bodyweight', 'Morning weigh-in', () => weightSheet()),
-      act('dumbbell', '--c-train', 'Workout', 'Start or repeat a session', () => workoutSheet()),
+      gymMode() === 'full' ? act('dumbbell', '--c-train', 'Workout', 'Start or repeat a session', () => workoutSheet()) : '',
       act('steps', '--c-steps', 'Steps', 'Daily step count', () => stepsSheet()),
       act('pulse', '--c-cardio', 'Cardio', 'Type, minutes, distance', () => cardioSheet()),
-      act('camera', '--c-weight', 'Progress photo', 'Front, side, back', () => photoSheet()),
-      act('moon', '--c-sleep', 'Daily check-in', 'Sleep, Garmin score, notes', () => go('daily')))));
+      act('target', '--c-food', 'Calorie target', 'Hit or missed today', () => kcalSheet()),
+      gymMode() === 'full' ? act('camera', '--c-weight', 'Progress photo', 'Front, side, back', () => photoSheet()) : '',
+      gymMode() === 'full' ? act('moon', '--c-sleep', 'Daily check-in', 'Sleep, Garmin score, notes', () => go('daily')) : '')));
 }
 function numberSheet({ title, sub, value, placeholder, unit, step = '1', date = today(), onSave, onClear }) {
   const inp = el('input', { type: 'number', step, class: 'hero-in', value: value ?? '', placeholder: placeholder ?? '0' });
@@ -1583,6 +1602,67 @@ function weightSheet(date = today()) {
     el('div', { class: 'wt-row' }, sb(-0.5, '−0,5'), sb(-0.1, '−0,1'), inp, sb(0.1, '+0,1'), sb(0.5, '+0,5')), el('div', { class: 'wt-unit' }, 'KG · TAP ± OR TYPE'),
     el('div', { class: 'chip-field', style: 'margin-top:14px' }, chips, di),
     el('button', { class: 'btn primary block', style: 'margin-top:16px', onclick: saveIt }, 'Save'), rm));
+}
+/* ---------- Essentials mode: weight, steps, cardio, calorie target (default) ---------- */
+const gymMode = () => S.meta.get('gymMode')?.v || 'simple';
+async function setGymMode(m) { await save('meta', { k: 'gymMode', v: m }); location.reload(); }
+function kcalSheet(date = today()) {
+  let d = date;
+  const cur = () => S.days.get(d)?.kcalHit || '';
+  const set = async val => { const prev = cur(); await saveDay(d, { kcalHit: val }); Sheet.close(); render();
+    done(val === 'yes' ? 'Calorie target hit ✓' : val === 'no' ? 'Logged · target missed' : 'Cleared', async () => { await saveDay(d, { kcalHit: prev }); render(); }); };
+  const chips = el('div'), btns = el('div', { class: 'kc-row' });
+  const draw = () => {
+    chips.replaceChildren(chipPick([[today(), 'Today'], [addDays(today(), -1), 'Yesterday']], d, x => { if (x) { d = x; draw(); } }));
+    btns.replaceChildren(el('button', { class: 'btn kc yes' + (cur() === 'yes' ? ' on' : ''), onclick: () => set('yes') }, '✓  Hit'), el('button', { class: 'btn kc no' + (cur() === 'no' ? ' on' : ''), onclick: () => set('no') }, '✗  Missed'));
+  };
+  draw();
+  Sheet.open(el('div', {}, el('h2', {}, 'Calorie target'), el('p', { class: 'sub' }, 'Did you land within your calorie target?'), chips, btns,
+    el('button', { class: 'btn ghost block', style: 'margin-top:8px', onclick: () => set('') }, 'Clear this day')));
+}
+function essStats(t = today()) {
+  const d = D(), G = goals(), last = n => Array.from({ length: n }, (_, i) => addDays(t, -(n - 1 - i))), day = x => S.days.get(x) || {};
+  const d7 = last(7), d30 = last(30), sv = d7.map(x => num(day(x).steps)).filter(isNum);
+  const kc = days => { const v = days.map(x => day(x).kcalHit).filter(x => x === 'yes' || x === 'no'); return { hit: v.filter(x => x === 'yes').length, of: v.length }; };
+  const wk = d.wMap.get(isoWeek(t).key);
+  return { d7, G, stepsAvg: sv.length ? sv.reduce((a, b) => a + b, 0) / sv.length : null, stepsN: sv.length, kc7: kc(d7), kc30: kc(d30), cardioN: wk?.cardioSessions || 0, cardioMin: wk?.cardioMin || 0, day };
+}
+function homeSimple(v) {
+  const t = today(), day = S.days.get(t) || {}, G = goals(), st = essStats(t), ws = weightStats();
+  const w = num(day.weight), steps = num(day.steps), cmin = num(day.cardioMin), kh = day.kcalHit || '';
+  const hr = new Date().getHours(), greet = hr < 5 ? 'Good night' : hr < 12 ? 'Good morning' : hr < 18 ? 'Good afternoon' : 'Good evening';
+  const left = [!isNum(w) && 'weight', !isNum(steps) && 'steps', !kh && 'calories'].filter(Boolean);
+  v.append(el('div', { class: 'hello' }, el('div', { class: 'lbl' }, `${fmtDate(t, { weekday: 'long', day: 'numeric', month: 'long' })} · Week ${isoWeek(t).week}`), el('h1', {}, greet),
+    el('p', {}, left.length ? `Still to log: ${left.join(', ')}` : 'Everything logged for today ✓')));
+  const qa = (label, icon, color, sub, isDone, fn) => el('button', { class: 'qa' + (isDone ? ' done' : ''), style: `--qc:var(${color})`, onclick: fn, 'aria-label': `${label}: ${sub}` }, el('span', { class: 'qi' }, svg(icon)), el('b', {}, label), el('span', {}, sub));
+  v.append(el('div', { class: 'quick q4' },
+    qa('Weight', 'scale', '--c-weight', isNum(w) ? `${fmt(w, 1)} kg` : 'Log', isNum(w), () => weightSheet()),
+    qa('Steps', 'steps', '--c-steps', isNum(steps) ? fmt(steps) : 'Log', isNum(steps) && (!G.steps || steps >= G.steps), () => stepsSheet()),
+    qa('Cardio', 'pulse', '--c-cardio', isNum(cmin) && cmin > 0 ? `${fmt(cmin)} min` : 'Log', isNum(cmin) && cmin > 0, () => cardioSheet()),
+    qa('Calories', 'target', '--c-food', kh === 'yes' ? 'Target hit' : kh === 'no' ? 'Missed' : 'Hit target?', kh === 'yes', () => kcalSheet())));
+
+  // averages: the numbers that matter over weeks, not single days
+  const dots = (vals) => el('div', { class: 'cdots' }, vals.map(([cls, title]) => el('i', { class: cls, title })));
+  const wkStart = isoWeek(t).start, wdays = Array.from({ length: 7 }, (_, i) => addDays(wkStart, i));
+  const pct = (a, b) => b ? Math.round(a / b * 100) + '%' : '—';
+  const row = (label, big, small, dotsEl, fn) => el('button', { class: 'ess-row', onclick: fn }, el('div', { class: 'grow' }, el('div', { class: 'lbl' }, label), el('div', { class: 'ess-v' }, big, small ? el('small', {}, small) : '')), dotsEl);
+  v.append(sec('Averages', 'Targets', goalsSheet), el('div', { class: 'card ess' },
+    row('Steps · 7-day average', st.stepsAvg != null ? fmt(Math.round(st.stepsAvg)) : '—', G.steps ? ` / ${fmt(G.steps)}` : st.stepsN ? ` · ${st.stepsN} days logged` : '',
+      dots(st.d7.map(x => { const n = num(st.day(x).steps); return [isNum(n) ? (!G.steps || n >= G.steps ? 'on' : 'half') : '', x]; })), () => stepsSheet()),
+    row('Cardio · this week', `${st.cardioN}`, G.cardioDays ? ` / ${G.cardioDays} sessions · ${fmt(st.cardioMin)} min` : ` sessions · ${fmt(st.cardioMin)} min`,
+      dots(wdays.map(x => [(num(st.day(x).cardioMin) > 0 ? 'on' : '') + (x === t ? ' now' : ''), x])), () => cardioSheet()),
+    row('Calorie target · last 7 days', st.kc7.of ? `${st.kc7.hit}/${st.kc7.of}` : '—', st.kc30.of ? ` hit · ${pct(st.kc30.hit, st.kc30.of)} over 30 days` : ' days logged',
+      dots(st.d7.map(x => { const k = st.day(x).kcalHit; return [k === 'yes' ? 'on kc' : k === 'no' ? 'miss' : '', x]; })), () => kcalSheet())));
+
+  // bodyweight: trend and prediction
+  v.append(sec('Bodyweight', 'Details', () => go('weight')), el('div', { class: 'card tap', onclick: () => go('weight') }, !ws ? emptyState('scale', 'No weigh-ins yet', 'Weigh in most mornings; the trend filters out water swings.') :
+    el('div', {},
+      el('div', { class: 'row between', style: 'align-items:flex-start' },
+        el('div', {}, el('div', { class: 'lbl' }, 'Trend'), el('div', { class: 'big' }, fmt(ws.trend, 1), el('small', {}, 'kg')), el('div', { class: 'xs faint', style: 'margin-top:4px' }, `scale ${kg(ws.scale)} · ${relDay(ws.last.date)}`)),
+        el('div', { style: 'text-align:right' }, el('div', { class: 'lbl' }, 'Rate'), el('div', { class: 'small', style: 'margin-top:4px' }, isNum(ws.rate) ? `${signed(ws.rate * 7, 2)} kg/wk` : '—'))),
+      el('div', { style: 'margin-top:10px' }, spark(ws.tr.filter(p => p.x > dn(t) - 45).map(p => ({ x: p.x, y: p.t })), '--c-weight')),
+      el('div', { class: 'wt-pred' }, predText(ws, true)))));
+  v.append(el('button', { class: 'btn ghost block sm', style: 'margin-top:14px', onclick: () => setGymMode('full') }, 'Show training, sleep & photos too'));
 }
 function stepsSheet(date = today()) {
   const cur = num(S.days.get(date)?.steps), g = goals().steps;
@@ -1718,7 +1798,8 @@ function exerciseSheet(date) {
 /* =====================================================================
    1 · TODAY
    ===================================================================== */
-VIEWS.home = v => {
+VIEWS.home = v => gymMode() === 'full' ? homeFull(v) : homeSimple(v);
+function homeFull(v) {
   const d = D(), t = today(), r = d.byDate.get(t) || {}, day = S.days.get(t) || {}, G = goals();
   if (!d.rows.length && !S.photos.size) {
     v.append(el('div', { class: 'hello' }, el('div', { class: 'lbl' }, fmtDate(t, { weekday: 'long', day: 'numeric', month: 'long' })), el('h1', {}, 'Welcome to Physique Log'),
@@ -1825,7 +1906,7 @@ VIEWS.home = v => {
       tile('Avg sleep', fmt(R.sleep, 1), 'h', `${R.sleepN} nights`), tile('Cardio', fmt(R.cardioSessions), 'sessions', `${fmt(R.cardioMin)} min total`),
       tile('Training', fmt(R.sessions), 'sessions'), tile('Monthly trend', isNum(sl) ? signed(sl * 30, 2) : '—', 'kg', 'smoothed trend, 28 days'));
   }));
-};
+}
 
 /* =====================================================================
    Bodyweight (trend, prediction, history)
@@ -2337,6 +2418,8 @@ VIEWS.more = (v, sub) => {
   v.append(el('div', { style: 'height:12px' }), Cloud.card());
   const storage = el('span');
   navigator.storage?.estimate?.().then(async e => { const p = await navigator.storage.persisted?.(); storage.textContent = `${(e.usage / 1048576).toFixed(1)} MB used · persistent storage ${p ? 'on' : 'off'}`; });
+  v.append(sec('Gym mode'), el('div', { class: 'list' },
+    li('target', gymMode() === 'full' ? 'Full: training, sleep & photos' : 'Essentials: weight, steps, cardio, calories', gymMode() === 'full' ? 'Tap to switch to essentials only' : 'Tap to also show training, sleep and photos', '', () => setGymMode(gymMode() === 'full' ? 'simple' : 'full'), { color: '--accent' })));
   v.append(sec('Data'), el('div', { class: 'list' },
     li('clip', 'Daily check-in', 'Every daily field: sleep, Garmin score, notes…', '', () => go('daily'), { color: '--c-sleep' }),
     li('folder', 'Backup & restore', lastB ? `Last backup ${new Date(lastB).toLocaleDateString()}` : 'ZIP with original photos, backup folder', '', () => go('more/backup'), { color: '--c-steps' }),
@@ -2408,7 +2491,9 @@ function demoView(v) {
 }
 
 /* ---------- shell: nav + quick button ---------- */
-$('#nav').replaceChildren(...TABS.map(([k, l, ic]) => el('a', { href: '#' + k, 'data-v': k }, svg(ic), k === 'more' && window.PL_EMBED ? 'Settings' : l)));
+let navMode = null;
+function buildNav() { if (navMode === gymMode()) return; navMode = gymMode(); $('#nav').replaceChildren(...TABS.filter(([k]) => k !== 'training' || navMode === 'full').map(([k, l, ic]) => el('a', { href: '#' + k, 'data-v': k }, svg(ic), k === 'more' && window.PL_EMBED ? 'Settings' : l))); }
+buildNav();
 if (window.PL_EMBED) $('#app').insertBefore($('#nav'), $('main'));
 $('#quickBtn').append(svg('plus'));
 $('#quickBtn').addEventListener('click', quickSheet);

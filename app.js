@@ -500,7 +500,15 @@
             <div><span>HABITS</span><b>${hb.length ? `${hDone}/${hb.length} today` : '—'}</b></div>
             <div><span>FOCUS</span><b>${ds.focus ? dur(ds.focus) : '—'}</b></div></div>
         </button>
-        <button class="space-card sc-gym" data-action="space" data-space="gym" style="--sc:var(--c-study)">
+        ${g && g.mode === 'simple' ? `<button class="space-card sc-gym" data-action="space" data-space="gym" style="--sc:var(--c-study)">
+          <div class="sc-head"><span class="sc-ico">${ICO_G}</span><span class="sc-name">Gym</span><span class="sc-go">›</span></div>
+          <div class="sc-big">${g.weight ? `${kgf(g.weight.trend)}<small> kg</small>` : '<span class="faint">—</span>'}</div>
+          <div class="sc-cap">TREND WEIGHT${g.weight && g.weight.rate != null ? ` · ${(g.weight.rate * 7 >= 0 ? '+' : '−') + kgf(Math.abs(g.weight.rate * 7), 2)} KG/WK` : ''}</div>
+          <div class="sc-rows">
+            <div><span>STEPS</span><b>${g.stale ? '<span class="faint">not logged</span>' : g.steps != null ? Math.round(g.steps).toLocaleString('nl-NL') + ' today' : '<span class="faint">not logged</span>'}${g.stepsAvg != null ? ` <em>· ${Math.round(g.stepsAvg).toLocaleString('nl-NL')} avg</em>` : ''}</b></div>
+            <div><span>CARDIO</span><b>${g.cardio.goal ? `${g.cardio.n}/${g.cardio.goal} this week` : g.cardio.n + ' this week'}</b></div>
+            <div><span>CALORIES</span><b>${g.kc7 && g.kc7.of ? `${g.kc7.hit}/${g.kc7.of} target hit` : '—'}${!g.stale && g.kcal ? ` <em>· today ${g.kcal === 'yes' ? '✓' : '✗'}</em>` : ''}</b></div></div>
+        </button>` : `<button class="space-card sc-gym" data-action="space" data-space="gym" style="--sc:var(--c-study)">
           <div class="sc-head"><span class="sc-ico">${ICO_G}</span><span class="sc-name">Gym</span><span class="sc-go">›</span></div>
           <div class="sc-big">${gymToday ? esc(gymToday) : '<span class="faint">—</span>'}</div>
           <div class="sc-cap">${!g ? 'OPEN GYM TO LOAD' : g.stale ? 'NOTHING LOGGED TODAY' : g.sets ? `TODAY · ${g.setsDone}/${g.sets} SETS LOGGED` : g.trained === false ? 'TODAY · RECOVERY' : 'TODAY · NOT LOGGED YET'}</div>
@@ -508,12 +516,15 @@
             <div><span>WEIGHT</span><b>${g && g.weight ? `${kgf(g.weight.trend)} kg${g.weight.rate != null ? ` <em>${(g.weight.rate * 7 >= 0 ? '+' : '−') + kgf(Math.abs(g.weight.rate * 7), 2)}/wk</em>` : ''}` : '—'}</b></div>
             <div><span>CARDIO</span><b>${g && g.cardio.goal ? `${g.cardio.n}/${g.cardio.goal} this week` : g ? g.cardio.min + ' min this week' : '—'}</b></div>
             <div><span>SLEEP</span><b>${g && !g.stale && (g.sleep.score != null || g.sleep.h != null) ? [g.sleep.score != null ? g.sleep.score + '/100' : '', g.sleep.h != null ? kgf(g.sleep.h) + ' h' : ''].filter(Boolean).join(' · ') : '<span class="faint">not logged</span>'}</b></div></div>
-        </button>
+        </button>`}
       </div>`;
+    const simple = !g || g.mode === 'simple';
     h += `<div class="dash-quick">
       <button class="dq" data-action="new-task">${ICON.plus}<span>Task</span></button>
-      <button class="dq" data-action="gym-checkin"><svg viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z"/></svg><span>Check-in</span></button>
-      <button class="dq" data-action="space" data-space="gym" data-sub="training">${ICO_G}<span>Workout</span></button>
+      ${simple ? `<button class="dq" data-action="gym-do" data-fn="weight"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M9 9.5a4 4 0 0 1 6 0M12 9.5l1.2-1.6"/></svg><span>Weight</span></button>
+      <button class="dq" data-action="gym-do" data-fn="kcal"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1" fill="currentColor"/></svg><span>Calories</span></button>`
+      : `<button class="dq" data-action="gym-checkin"><svg viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z"/></svg><span>Check-in</span></button>
+      <button class="dq" data-action="space" data-space="gym" data-sub="training">${ICO_G}<span>Workout</span></button>`}
       <button class="dq" data-action="goto" data-view="habits"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/></svg><span>Habits</span></button></div>`;
     // rules I live by — they apply to both sections
     const rules = C.liveRules(state);
@@ -1781,6 +1792,7 @@
       case 'goto': closeSheet(); ui.view = d.view; ui.space = spaceOf(d.view); render(); break;
       case 'space': setSpace(d.space, d.sub); break;
       case 'gym-checkin': setSpace('gym'); gymDo(pl => pl.checkIn()); break;
+      case 'gym-do': setSpace('gym'); gymDo(pl => pl[d.fn] && pl[d.fn]()); break;
       case 'welcome-google': localStorage.setItem('orbit:welcomed', '1'); $('#welcome').classList.add('hidden'); connectGoogle(); break;
       case 'welcome-local': localStorage.setItem('orbit:welcomed', '1'); $('#welcome').classList.add('hidden'); break;
       case 'sign-out': if (confirm('Sign out of Google on this device? Your data stays here. Sync for Tasks and Gym pauses until you sign in again.')) { Auth.revoke(); ['pl:token', 'pl:connected'].forEach(k => localStorage.removeItem(k)); render(); toast('Signed out'); } break;
