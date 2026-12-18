@@ -334,14 +334,15 @@
       pill.textContent = timerText() + ' · ' + timerLabel();
       pill.classList.toggle('hidden', ui.view === 'home');
       const big = $('#timerBig'); if (big) big.textContent = timerText();
+      document.querySelectorAll('.js-timer').forEach(e => { e.textContent = timerText(); });
     } else pill.classList.add('hidden');
   }, 1000);
 
   /* ================= Rendering ================= */
-  const TITLES = { calm: 'TODAY', dash: 'ORBIT', profile: 'PROFILE', home: 'TODAY', calendar: 'CALENDAR', tasks: 'TASKS', subjects: 'SUBJECTS', exams: 'EXAMS', analytics: 'ANALYTICS', habits: 'HABITS', goal: 'GOAL', inbox: 'INBOX', more: 'MORE' };
+  const TITLES = { calm: 'TODAY', todo: 'TASKS', heat: 'HABITS', dash: 'ORBIT', profile: 'PROFILE', home: 'TODAY', calendar: 'CALENDAR', tasks: 'TASKS', subjects: 'SUBJECTS', exams: 'EXAMS', analytics: 'ANALYTICS', habits: 'HABITS', goal: 'GOAL', inbox: 'INBOX', more: 'MORE' };
   let lastView = null;
   /* ================= Shell: Home · Tasks · Gym · Profile ================= */
-  const spaceOf = view => view === 'calm' ? 'calm' : view === 'dash' ? 'dash' : view === 'profile' ? 'profile' : 'tasks';
+  const spaceOf = view => view === 'calm' || view === 'todo' || view === 'heat' ? view : view === 'dash' ? 'dash' : view === 'profile' ? 'profile' : 'tasks';
   const SUBTAB = { goal: 'habits', subjects: 'more', exams: 'more', analytics: 'more' };
   let gymFrame = null;
   function satPx() { const p = $('#satProbe'); return p ? parseFloat(getComputedStyle(p).paddingTop) || 0 : 0; }
@@ -374,7 +375,7 @@
     if (ui.space !== 'gym') ui.space = spaceOf(ui.view);
     if (ui.space === 'tasks') ui.tasksView = ui.view;
     document.body.classList.toggle('space-gym', ui.space === 'gym');
-    document.body.classList.toggle('calm', ui.space === 'calm');
+    document.body.classList.toggle('calm', ['calm', 'todo', 'heat'].includes(ui.space));
     $('#gymHost').classList.toggle('hidden', ui.space !== 'gym');
     $('#subnav').classList.toggle('hidden', ui.space !== 'tasks');
     const sv = SUBTAB[ui.view] || ui.view;
@@ -393,6 +394,7 @@
     $('#viewTitle').textContent = TITLES[ui.view];
     renderStatus(); renderBanner();
     maybeAutoPrompt();
+    v.querySelectorAll('[data-scroll-end]').forEach(e => { e.scrollLeft = e.scrollWidth; }); // heatmaps open on the most recent weeks
     if (ui.view === 'calendar' && (ui.calJump || entered)) { ui.calJump = false; requestAnimationFrame(() => { const t = document.querySelector('#view .group-h.today, #view .month .day.today'); if (t) window.scrollTo(0, Math.max(0, t.getBoundingClientRect().top + window.scrollY - ($('.topbar')?.offsetHeight || 60) - 56)); }); }
     if (sheetRefresh) sheetRefresh();
   }
@@ -496,10 +498,17 @@
     }
     return n;
   }
+  /* ===== Shared building blocks for Today, Tasks and Habits (styled by ds.css) ===== */
+  const I_GEAR = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></svg>';
+  const I_PLUS = '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>';
+  const I_TICK = '<svg viewBox="0 0 24 24"><path d="m6 12.5 4 4 8-9"/></svg>';
+  const pageHead = (sub, title, right) => `<header class="ds-head"><div><div class="ds-sub">${esc(sub)}</div><h1>${esc(title)}</h1></div>${right || ''}</header>`;
+  // A running timer is visible (and stoppable) from every tab, not only Today.
+  const timerStrip = () => state.timer ? `<div class="ds-timer"><span class="dot"></span><b><span class="js-timer">${timerText()}</span> tracking</b><button data-action="timer-stop">Stop</button></div>` : '';
+
   VIEWS.calm = function () {
     const now = T(), k = todayKey(), hr = new Date(now).getHours(), cur = hr < 12 ? 'morning' : hr >= 17 ? 'evening' : null;
-    let h = `<div class="calm-wrap"><header class="calm-head"><div><div class="calm-date">${esc(new Date(now).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }))}</div><h1>Today</h1></div>
-      <button class="calm-more" data-action="calm-settings" aria-label="Settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></svg></button></header>`;
+    let h = `<div class="ds-page calm-wrap">${pageHead(new Date(now).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }), 'Today', `<button class="ds-iconbtn" data-action="calm-settings" aria-label="Settings">${I_GEAR}</button>`)}`;
     h += hoursCard();
     for (const [r, name, ico] of ROUTINES) {
       const items = routineItems(r), done = items.filter(x => C.habitLog(state, x.id, k)).length, st = routineStreak(r), all = items.length && done === items.length;
@@ -508,14 +517,11 @@
         ${items.length ? `<div class="calm-bar"><span style="width:${items.length ? done / items.length * 100 : 0}%"></span></div>` : ''}
         <ul class="calm-list">${items.map(x => { const on = !!C.habitLog(state, x.id, k); return `<li class="${on ? 'on' : ''}">
           <button class="calm-check" data-action="calm-toggle" data-id="${esc(x.id)}" aria-label="${on ? 'Undo' : 'Done'}: ${esc(x.name)}"><svg viewBox="0 0 24 24"><path d="m6 12.5 4 4 8-9"/></svg></button>
-          <button class="calm-name" data-action="calm-edit" data-id="${esc(x.id)}">${esc(x.name)}</button></li>`; }).join('')}</ul>
+          <button class="calm-name" data-action="habit-sheet" data-id="${esc(x.id)}">${esc(x.name)}</button></li>`; }).join('')}</ul>
         <form class="calm-add" data-form="calm-add" data-r="${r}"><input type="text" name="name" maxlength="60" placeholder="+ Add to ${name.toLowerCase()}" autocomplete="off" enterkeyhint="done"></form>
         ${st >= 2 ? `<div class="calm-streak">${st} days in a row</div>` : ''}
       </section>`;
     }
-    const loose = C.liveHabits(state).filter(x => x.status === 'active' && !routinesOf(x).length);
-    if (loose.length) h += `<section class="calm-card calm-loose"><div class="calm-ch"><h2>Not sorted yet</h2></div><p class="calm-hint">Your existing habits. Tap one to put it in Morning, Evening or Gym.</p>
-      <ul class="calm-list">${loose.map(x => `<li><button class="calm-name" data-action="calm-edit" data-id="${esc(x.id)}">${esc(x.name)}</button></li>`).join('')}</ul></section>`;
     return h + '</div>';
   };
   /* Hours tracked: one start/stop timer, today and this week. Uses the same sessions as before. */
@@ -546,14 +552,113 @@
       <label class="f"><span>Day</span><input type="date" name="day" value="${todayKey()}" max="${todayKey()}"></label>
       <button class="btn primary block" type="submit">Add</button></form>`);
   }
-  function openCalmEdit(id) {
-    const x = state.habits[id]; if (!x) return;
-    openSheet(`<h2>Edit</h2><form data-form="calm-edit" data-id="${esc(id)}">
-      <label class="f"><span>Name</span><input type="text" name="name" required maxlength="60" value="${esc(x.name)}"></label>
-      <div class="f"><span class="flabel">Show in</span><div class="seg calm-seg">${ROUTINES.map(([r, n]) => `<label><input type="checkbox" name="routines" value="${r}" ${routinesOf(x).includes(r) ? 'checked' : ''}><span>${n}</span></label>`).join('')}</div><span class="calm-note">Pick more than one and ticking it once ticks it in every list.</span></div>
-      <div class="f"><span class="flabel">Days</span><div class="seg calm-seg calm-days">${[[1, 'M'], [2, 'T'], [3, 'W'], [4, 'T'], [5, 'F'], [6, 'S'], [0, 'S']].map(([dw, l]) => `<label><input type="checkbox" name="days" value="${dw}" ${x.type !== 'weekdays' || (x.days || []).includes(dw) ? 'checked' : ''}><span>${l}</span></label>`).join('')}</div><span class="calm-note">It only shows up on these days.</span></div>
-      <button class="btn primary block" type="submit">Save</button>
-      <button class="btn ghost danger block" type="button" style="margin-top:8px" data-action="calm-delete" data-id="${esc(id)}">Delete</button></form>`);
+  function openHabitSheet(id, preset) {
+    const x = id ? state.habits[id] : null; if (id && !x) return;
+    const rs = x ? routinesOf(x) : (preset && preset.routines) || [], allDays = !x || x.type !== 'weekdays';
+    openSheet(`<h2>${x ? 'Edit habit' : 'New habit'}</h2><form data-form="calm-edit" data-id="${esc(id || '')}">
+      <label class="ds-field"><span class="lab">Name</span><input type="text" name="name" required maxlength="60" value="${esc(x ? x.name : '')}" placeholder="e.g. Read 10 pages" ${x ? '' : 'autofocus'}></label>
+      <div class="ds-field"><span class="lab">Days</span><div class="ds-seg">${[[1, 'M'], [2, 'T'], [3, 'W'], [4, 'T'], [5, 'F'], [6, 'S'], [0, 'S']].map(([dw, l]) => `<label><input type="checkbox" name="days" value="${dw}" ${allDays || (x.days || []).includes(dw) ? 'checked' : ''}><span>${l}</span></label>`).join('')}</div><span class="ds-note">It only shows up on these days.</span></div>
+      <div class="ds-field"><span class="lab">Also on Today (optional)</span><div class="ds-seg">${ROUTINES.map(([r, n]) => `<label><input type="checkbox" name="routines" value="${r}" ${rs.includes(r) ? 'checked' : ''}><span>${n}</span></label>`).join('')}</div><span class="ds-note">Ticking it in one place ticks it everywhere.</span></div>
+      <button class="btn primary block" type="submit">${x ? 'Save' : 'Add habit'}</button>
+      ${x ? `<button class="btn ghost danger block" type="button" style="margin-top:8px" data-action="calm-delete" data-id="${esc(id)}">Delete habit</button>` : ''}</form>`);
+  }
+
+
+  /* ===== Tasks: quick add, open vs done, optional deadline + priority ===== */
+  const PRI = ['', 'Low', 'Medium', 'High'];
+  function dueLabel(t) {
+    if (!t.due) return null;
+    const now = T(), d0 = C.startOfDay(now), dd = C.startOfDay(t.due), days = Math.round((dd - d0) / C.DAY), timed = t.dueTime !== false && new Date(t.due).getHours() * 60 + new Date(t.due).getMinutes() !== 23 * 60 + 59;
+    const time = timed ? ' ' + fmtTime(t.due) : '';
+    const txt = days === 0 ? 'Today' + time : days === 1 ? 'Tomorrow' + time : days === -1 ? 'Yesterday' : days > 1 && days < 7 ? new Date(t.due).toLocaleDateString('en-GB', { weekday: 'long' }) + time : new Date(t.due).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) + time;
+    return { txt, cls: !t.completed && t.due < now && (timed || days < 0) ? 'late' : days === 0 ? 'today' : '' };
+  }
+  function taskRow(t) {
+    const due = dueLabel(t), steps = (t.steps || []).filter(x => x && x.title), sd = steps.filter(x => x.done).length;
+    const meta = [due ? `<span class="${due.cls}">${esc(due.txt)}</span>` : '', t.priority ? `<span class="ds-pri p${t.priority}">${PRI[t.priority]}</span>` : '', steps.length ? `<span>${sd}/${steps.length} steps</span>` : '', state.timer && state.timer.taskRef === 'task:' + t.id ? '<span class="today">tracking</span>' : ''].filter(Boolean).join('');
+    return `<li class="ds-row ${t.completed ? 'on' : ''}"><button class="ds-check" data-action="toggle-task" data-id="${esc(t.id)}" aria-label="${t.completed ? 'Reopen' : 'Complete'}: ${esc(t.title)}">${I_TICK}</button>
+      <button class="ds-main" data-action="task-sheet" data-id="${esc(t.id)}"><span class="ds-title">${esc(t.title)}</span>${meta ? `<span class="ds-meta">${meta}</span>` : ''}</button></li>`;
+  }
+  VIEWS.todo = function () {
+    const all = Object.values(state.tasks).filter(t => !t.deleted && t.title), now = T();
+    const open = all.filter(t => !t.completed).sort((a, b) => ((a.due && a.due < now) ? 0 : 1) - ((b.due && b.due < now) ? 0 : 1) || (a.due || 9e15) - (b.due || 9e15) || (b.priority || 0) - (a.priority || 0) || (b.createdAt || 0) - (a.createdAt || 0));
+    const done = all.filter(t => t.completed).sort((a, b) => (b.completedAt || 0) - (a.completedAt || 0));
+    let h = `<div class="ds-page">${pageHead(open.length ? `${open.length} open` : 'All clear', 'Tasks', `<button class="ds-iconbtn solid" data-action="task-sheet" aria-label="New task with details">${I_PLUS}</button>`)}${timerStrip()}
+      <form class="ds-add" data-form="ds-quick-task"><input type="text" name="title" maxlength="120" placeholder="Add a task…" autocomplete="off" enterkeyhint="done" aria-label="Add a task"></form>`;
+    h += open.length ? `<div class="ds-card" style="padding:0 16px"><ul class="ds-list">${open.map(taskRow).join('')}</ul></div>`
+      : `<div class="ds-card" style="padding:22px 18px;color:var(--ds-text-2);font-size:14px">Nothing open. Type above and press Enter to add one.</div>`;
+    if (done.length) {
+      h += `<button class="ds-section" data-action="ds-done-toggle">Completed <span class="n">${done.length}</span><span style="margin-left:auto">${ui.showDone ? 'Hide' : 'Show'}</span></button>`;
+      if (ui.showDone) h += `<div class="ds-card" style="padding:0 16px"><ul class="ds-list">${done.slice(0, 50).map(taskRow).join('')}</ul></div>
+        <button class="btn ghost sm" style="margin:10px 0 0" data-action="ds-clear-done">Delete completed</button>`;
+    }
+    return h + '</div>';
+  };
+  function openTaskSheet(id) {
+    const t = id ? state.tasks[id] : null; if (id && (!t || t.deleted)) return;
+    const dd = t && t.due ? new Date(t.due) : null, timed = dd && t.dueTime !== false && !(dd.getHours() === 23 && dd.getMinutes() === 59);
+    const pad2 = n => String(n).padStart(2, '0'), dk = dd ? `${dd.getFullYear()}-${pad2(dd.getMonth() + 1)}-${pad2(dd.getDate())}` : '', tk = timed ? `${pad2(dd.getHours())}:${pad2(dd.getMinutes())}` : '';
+    const running = t && state.timer && state.timer.taskRef === 'task:' + t.id, spent = t ? C.taskTimeById(state, t.id) : 0;
+    openSheet(`<h2>${t ? 'Edit task' : 'New task'}</h2><form data-form="ds-task" data-id="${esc(id || '')}">
+      <label class="ds-field"><span class="lab">Task</span><input type="text" name="title" required maxlength="120" value="${esc(t ? t.title : '')}" placeholder="What needs doing?" ${t ? '' : 'autofocus'}></label>
+      <div class="ds-two"><label class="ds-field"><span class="lab">Deadline</span><input type="date" name="d" value="${dk}"></label><label class="ds-field"><span class="lab">Time</span><input type="time" name="tm" value="${tk}"></label></div>
+      <div class="ds-field"><span class="lab">Priority</span><div class="ds-seg">${[0, 1, 2, 3].map(p => `<label><input type="radio" name="priority" value="${p}" ${(t ? t.priority || 0 : 0) === p ? 'checked' : ''}><span>${p ? PRI[p] : 'None'}</span></label>`).join('')}</div></div>
+      <label class="ds-field"><span class="lab">Notes</span><textarea name="notes" rows="2" placeholder="Optional">${esc(t ? t.notes || '' : '')}</textarea></label>
+      <button class="btn primary block" type="submit">${t ? 'Save' : 'Add task'}</button>
+      ${t && !t.completed ? (running ? `<button class="btn block" type="button" style="margin-top:8px" data-action="timer-stop">Stop timer</button>` : `<button class="btn block" type="button" style="margin-top:8px" data-action="task-timer-close" data-id="${esc(id)}" ${state.timer ? 'disabled' : ''}>Track time on this task${spent ? ` · ${fmtDur(spent)} so far` : ''}</button>`) : ''}
+      ${t ? `<button class="btn ghost danger block" type="button" style="margin-top:8px" data-action="delete-task" data-id="${esc(id)}">Delete task</button>` : ''}</form>`);
+  }
+
+  /* ===== Habits: GitHub-style consistency heatmap first, then the habits ===== */
+  const WEEKS = 53;
+  function dsHeatmap(habits, opts) {
+    opts = opts || {};
+    const cols = C.habitHeatmap(state, habits, T(), WEEKS, 1), todayK = todayKey(), one = habits.length === 1 ? habits[0] : null;
+    let months = '', last = -1;
+    cols.forEach(col => { const m = new Date(col[0].t).getMonth(); months += `<span>${m !== last && new Date(col[0].t).getDate() <= 7 ? new Date(col[0].t).toLocaleDateString('en-GB', { month: 'short' }) : ''}</span>`; if (new Date(col[0].t).getDate() <= 7) last = m; });
+    const cell = x => {
+      if (x.future) return '<i class="c fut"></i>';
+      const lvl = one ? (x.ids.length ? 4 : 0) : x.level, cls = `c l${lvl}${x.k === todayK ? ' now' : ''}${one && x.t < C.habitStartDay(one) && !x.ids.length ? ' pre' : ''}`;
+      const title = `${new Date(x.t).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })}: ${one ? (x.ids.length ? 'done' : 'not done') : `${x.done}/${x.of} done`}`;
+      return opts.editable ? `<button class="${cls}" data-action="heat-cell" data-id="${esc(one.id)}" data-k="${x.k}" title="${esc(title)}" aria-label="${esc(title)}"></button>` : `<i class="${cls}" title="${esc(title)}"></i>`;
+    };
+    return `<div class="ds-heat ${opts.big ? 'big' : ''}" data-scroll-end><div class="ds-heat-in"><span></span><div class="months">${months}</div>
+      <div class="wd"><span></span><span>Mon</span><span></span><span>Wed</span><span></span><span>Fri</span><span></span></div>
+      <div class="grid">${cols.map(col => col.map(cell).join('')).join('')}</div></div></div>
+      <div class="ds-legend">Less <i></i><i class="l1"></i><i class="l2"></i><i class="l3"></i><i class="l4"></i> More</div>`;
+  }
+  /** Share of scheduled habit-days done over the last n days. Today only counts what is already done, so it never drags the number down before evening. */
+  function consistency(habits, n) {
+    let done = 0, of = 0; const today = C.startOfDay(T());
+    for (let i = 0; i < n; i++) { const t = C.addDays(today, -i), x = C.habitDay(state, habits, t); done += x.done; of += i === 0 ? x.done : x.of; }
+    return of ? done / of : null;
+  }
+  const pctS = p => p == null ? '—' : Math.round(p * 100) + '%';
+  VIEWS.heat = function () {
+    const hs = C.liveHabits(state).filter(h => h.status === 'active').sort((a, b) => (a.order ?? a.createdAt ?? 0) - (b.order ?? b.createdAt ?? 0)), k = todayKey(), now = T();
+    const due = hs.filter(h => dueOn(h, now)), doneToday = due.filter(h => C.habitLog(state, h.id, k)).length;
+    let h = `<div class="ds-page">${pageHead(hs.length ? `${doneToday} of ${due.length} done today` : 'Build consistency', 'Habits', `<button class="ds-iconbtn solid" data-action="habit-new" aria-label="New habit">${I_PLUS}</button>`)}${timerStrip()}`;
+    h += `<section class="ds-card" style="padding:16px">${dsHeatmap(hs, { big: true })}
+      <div class="ds-stats"><div><span>Today</span><b>${due.length ? `${doneToday}/${due.length}` : '—'}</b></div><div><span>This week</span><b>${pctS(consistency(hs, 7))}</b></div><div><span>This month</span><b>${pctS(consistency(hs, 30))}</b></div></div></section>`;
+    if (!hs.length) return h + `<div class="ds-card" style="padding:22px 18px;margin-top:14px;color:var(--ds-text-2);font-size:14px">Add a habit with + and tick it each day. Every square above fills in as you go.</div></div>`;
+    h += `<div class="ds-section">Your habits <span class="n">${hs.length}</span></div><div class="ds-card" style="padding:0 16px"><ul class="ds-list">${hs.map(x => {
+      const on = !!C.habitLog(state, x.id, k), isDue = dueOn(x, now), r = C.habitRecent(state, x, now, 10), c = consistency([x], 30);
+      return `<li class="ds-row ${on ? 'on' : ''}">${isDue || on ? `<button class="ds-check" data-action="calm-toggle" data-id="${esc(x.id)}" aria-label="${on ? 'Undo' : 'Done'}: ${esc(x.name)}">${I_TICK}</button>` : '<span style="width:26px;flex:none"></span>'}
+        <button class="ds-main" data-action="habit-detail" data-id="${esc(x.id)}"><span class="ds-title">${esc(x.name)}</span></button>
+        <span class="ds-strip" aria-hidden="true">${r.map(d => `<i class="${d.s === 'done' ? 'l4' : d.s === 'tiny' ? 'l2' : ''}"></i>`).join('')}</span><span class="ds-pct">${pctS(c)}</span></li>`;
+    }).join('')}</ul></div>`;
+    return h + '</div>';
+  };
+  function openHabitDetail(id) {
+    openSheet(() => {
+      const x = state.habits[id]; if (!x || x.deleted) return null;
+      const st = C.habitStreaks(state, [x], T());
+      return `<h2>${esc(x.name)}</h2><div class="ds-note" style="margin:-6px 0 14px">Tap a square to mark that day done or not done.</div>
+        ${dsHeatmap([x], { editable: true })}
+        <div class="ds-stats"><div><span>Streak</span><b>${st.current}d</b></div><div><span>Last 30 days</span><b>${pctS(consistency([x], 30))}</b></div><div><span>Total</span><b>${st.total}</b></div></div>
+        <button class="btn block" style="margin-top:16px" data-action="habit-sheet" data-id="${esc(id)}">Edit habit</button>`;
+    });
+    requestAnimationFrame(() => document.querySelectorAll('.sheet [data-scroll-end]').forEach(e => { e.scrollLeft = e.scrollWidth; }));
   }
 
   /* ----- Dashboard: one look at both sections ----- */
@@ -2022,10 +2127,24 @@
         if (navigator.vibrate && !cur) navigator.vibrate(8);
         break;
       }
-      case 'calm-edit': openCalmEdit(d.id); break;
+      case 'calm-edit': case 'habit-sheet': openHabitSheet(d.id || null); break;
+      case 'habit-new': openHabitSheet(null, { routines: d.r ? [d.r] : [] }); break;
       case 'calm-delete': if (confirm('Delete this item? Its history is removed from the lists.')) { commit(() => putRec('habits', Object.assign({}, state.habits[d.id], { deleted: true }))); closeSheet(); } break;
       case 'calm-exit': ui.view = 'dash'; render(); break;
       case 'calm-settings': openCalmSettings(); break;
+      case 'task-sheet': openTaskSheet(d.id || null); break;
+      case 'ds-done-toggle': ui.showDone = !ui.showDone; render(); break;
+      case 'ds-clear-done': if (confirm('Delete all completed tasks?')) commit(() => Object.values(state.tasks).filter(t => t.completed && !t.deleted).forEach(t => putRec('tasks', Object.assign({}, t, { deleted: true })))); break;
+      case 'habit-detail': openHabitDetail(d.id); break;
+      case 'heat-cell': {
+        const x = hab(d.id); if (!x || d.k > todayKey()) break;
+        const key = x.id + '|' + d.k, cur = C.habitLog(state, x.id, d.k);
+        commit(() => {
+          putRec('habitLogs', cur ? Object.assign({}, state.habitLogs[key], { key, deleted: true }) : { key, habitId: x.id, date: d.k, tiny: false, at: T(), deleted: false });
+          if (!cur && x.startDate && d.k < x.startDate) putRec('habits', Object.assign({}, x, { startDate: d.k })); // history before the start date counts too
+        });
+        break;
+      }
       case 'calm-addtime': openAddTime(); break;
       case 'calm-timer': if (!state.timer) startTimer(null); break;
       case 'calm-enter': ui.view = 'calm'; render(); break;
@@ -2218,6 +2337,19 @@
         commit(() => putRec('habits', rec));
         closeSheet(); toast(f.dataset.id ? 'Habit saved' : 'Habit created — start small'); break;
       }
+      case 'ds-quick-task': {
+        const title = (v.title || '').trim(); if (!title) return;
+        commit(() => putRec('tasks', { id: C.uid(), title, type: 'other', subjectId: null, due: 0, notes: '', priority: 0, completed: false, createdAt: T() }));
+        setTimeout(() => { const i = document.querySelector('.ds-add input'); if (i) i.focus(); }, 30); break;
+      }
+      case 'ds-task': {
+        const title = (v.title || '').trim(); if (!title) return;
+        const id = f.dataset.id || C.uid(), prev = state.tasks[id] || { type: 'other', subjectId: null, completed: false, createdAt: T() };
+        let due = 0, dueTime = false;
+        if (v.d) { const [y, m, dd] = v.d.split('-').map(Number); const [hh, mm] = v.tm ? v.tm.split(':').map(Number) : [23, 59]; due = new Date(y, m - 1, dd, hh, mm).getTime(); dueTime = !!v.tm; }
+        commit(() => putRec('tasks', Object.assign({}, prev, { id, title, due, dueTime, priority: +v.priority || 0, notes: (v.notes || '').trim() })));
+        closeSheet(); toast(f.dataset.id ? 'Saved' : 'Task added'); break;
+      }
       case 'calm-time': {
         const ms = ((parseInt(v.h, 10) || 0) * 60 + (parseInt(v.m, 10) || 0)) * 60000; if (ms < 60000) { toast('Enter some time'); return; }
         const [y, mo, dd] = (v.day || todayKey()).split('-').map(Number), base = new Date(y, mo - 1, dd, 12).getTime();
@@ -2232,12 +2364,12 @@
         setTimeout(() => { const i = document.querySelector(`.calm-add[data-r="${r}"] input`); if (i) i.focus(); }, 30); break;
       }
       case 'calm-edit': {
-        const x = state.habits[f.dataset.id]; if (!x) return;
+        const x = f.dataset.id ? state.habits[f.dataset.id] : { id: C.uid(), status: 'active', startDate: todayKey(), createdAt: T(), order: T(), category: 'private' };
+        if (!x) return;
         const fd = new FormData(f), rs = fd.getAll('routines'), days = fd.getAll('days').map(Number);
-        if (!rs.length) { toast('Pick at least one list'); return; }
         if (!days.length) { toast('Pick at least one day'); return; }
         const sched = days.length === 7 ? { type: x.type === 'weekdays' ? 'daily' : x.type || 'daily', days: [] } : { type: 'weekdays', days };
-        commit(() => putRec('habits', Object.assign({}, x, sched, { name: (v.name || x.name).trim(), routines: rs, routine: rs[0] })));
+        commit(() => putRec('habits', Object.assign({}, x, sched, { name: (v.name || x.name || '').trim(), routines: rs, routine: rs[0] || '' })));
         closeSheet(); break;
       }
       case 'goal': {
