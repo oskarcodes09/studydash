@@ -720,3 +720,6 @@ li.on .calm-name { color: var(--faint); text-decoration: line-through; text-deco
 .calm-seg span { display: block; text-align: center; padding: 11px 6px; border: 1px solid var(--line); border-radius: 10px; font: 500 14px var(--calm-font); color: var(--muted); cursor: pointer; }
 .calm-seg input:checked + span { border-color: var(--up); color: var(--text); background: rgba(22,199,132,.08); }
 .calm-back { background: none; border: 0; color: var(--muted); font: inherit; font-size: 11px; letter-spacing: .08em; padding: 4px 2px; cursor: pointer; }
+
+.calm-note { display: block; font: 400 12px var(--calm-font, inherit); color: var(--faint); margin-top: 6px; }
+.calm-days span { padding: 10px 0; }

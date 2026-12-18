@@ -479,13 +479,19 @@
   const ROUTINES = [['morning', 'Morning', '<svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="4"/><path d="M12 4v2M5.6 6.6l1.4 1.4M18.4 6.6 17 8M3 17h18M7 20h10"/></svg>'],
     ['evening', 'Evening', '<svg viewBox="0 0 24 24"><path d="M19 14.5A7.5 7.5 0 0 1 9.5 5a7.5 7.5 0 1 0 9.5 9.5Z"/></svg>'],
     ['gym', 'Gym', '<svg viewBox="0 0 24 24"><path d="M6.5 7v10M17.5 7v10M3.5 9.5v5M20.5 9.5v5M6.5 12h11"/></svg>']];
-  const routineItems = r => C.liveHabits(state).filter(h => h.status === 'active' && h.routine === r).sort((a, b) => (a.order ?? a.createdAt ?? 0) - (b.order ?? b.createdAt ?? 0));
+  // An item can live in several lists (one habit, one log: ticking it anywhere ticks it everywhere).
+  const routinesOf = h => Array.isArray(h.routines) ? h.routines : h.routine ? [h.routine] : [];
+  const routineAll = r => C.liveHabits(state).filter(h => h.status === 'active' && routinesOf(h).includes(r)).sort((a, b) => (a.order ?? a.createdAt ?? 0) - (b.order ?? b.createdAt ?? 0));
+  // Only the items due today show up (specific weekdays stay invisible on other days); something already ticked today stays.
+  const dueOn = (h, t) => C.habitExpected(h, t) || !!C.habitLog(state, h.id, C.dayKey(t));
+  const routineItems = r => routineAll(r).filter(h => dueOn(h, T()));
   function routineStreak(r) { // days in a row with every item of the routine done (today counts once it is complete)
-    const items = routineItems(r); if (!items.length) return 0;
+    if (!routineAll(r).length) return 0;
     let n = 0, t = C.startOfDay(T());
     for (let i = 0; i < 730; i++) {
-      const day = C.addDays(t, -i), k = C.dayKey(day), due = items.filter(h => !h.startDate || h.startDate <= k);
-      const all = due.length && due.every(h => C.habitLog(state, h.id, k));
+      const day = C.addDays(t, -i), k = C.dayKey(day), due = routineAll(r).filter(h => C.habitExpected(h, day));
+      if (!due.length) continue; // nothing scheduled that day: neither counts nor breaks the run
+      const all = due.every(h => C.habitLog(state, h.id, k));
       if (all) n++; else if (i === 0) continue; else break;
     }
     return n;
@@ -507,7 +513,7 @@
         ${r === 'gym' ? `<button class="calm-link" data-action="space" data-space="gym">Log weight, steps, cardio ›</button>` : ''}
       </section>`;
     }
-    const loose = C.liveHabits(state).filter(x => x.status === 'active' && !['morning', 'evening', 'gym'].includes(x.routine));
+    const loose = C.liveHabits(state).filter(x => x.status === 'active' && !routinesOf(x).length);
     if (loose.length) h += `<section class="calm-card calm-loose"><div class="calm-ch"><h2>Not sorted yet</h2></div><p class="calm-hint">Your existing habits. Tap one to put it in Morning, Evening or Gym.</p>
       <ul class="calm-list">${loose.map(x => `<li><button class="calm-name" data-action="calm-edit" data-id="${esc(x.id)}">${esc(x.name)}</button></li>`).join('')}</ul></section>`;
     return h + '</div>';
@@ -516,7 +522,8 @@
     const x = state.habits[id]; if (!x) return;
     openSheet(`<h2>Edit</h2><form data-form="calm-edit" data-id="${esc(id)}">
       <label class="f"><span>Name</span><input type="text" name="name" required maxlength="60" value="${esc(x.name)}"></label>
-      <div class="f"><span class="flabel">List</span><div class="seg calm-seg">${ROUTINES.map(([r, n]) => `<label><input type="radio" name="routine" value="${r}" ${x.routine === r ? 'checked' : ''}><span>${n}</span></label>`).join('')}</div></div>
+      <div class="f"><span class="flabel">Show in</span><div class="seg calm-seg">${ROUTINES.map(([r, n]) => `<label><input type="checkbox" name="routines" value="${r}" ${routinesOf(x).includes(r) ? 'checked' : ''}><span>${n}</span></label>`).join('')}</div><span class="calm-note">Pick more than one and ticking it once ticks it in every list.</span></div>
+      <div class="f"><span class="flabel">Days</span><div class="seg calm-seg calm-days">${[[1, 'M'], [2, 'T'], [3, 'W'], [4, 'T'], [5, 'F'], [6, 'S'], [0, 'S']].map(([dw, l]) => `<label><input type="checkbox" name="days" value="${dw}" ${x.type !== 'weekdays' || (x.days || []).includes(dw) ? 'checked' : ''}><span>${l}</span></label>`).join('')}</div><span class="calm-note">It only shows up on these days.</span></div>
       <button class="btn primary block" type="submit">Save</button>
       <button class="btn ghost danger block" type="button" style="margin-top:8px" data-action="calm-delete" data-id="${esc(id)}">Delete</button></form>`);
   }
@@ -2183,12 +2190,16 @@
       case 'calm-add': {
         const name = (v.name || '').trim(); if (!name) return;
         const r = f.dataset.r, id = C.uid();
-        commit(() => putRec('habits', { id, name, type: 'daily', status: 'active', routine: r, startDate: todayKey(), createdAt: T(), order: T(), category: r === 'gym' ? 'life' : 'private' }));
+        commit(() => putRec('habits', { id, name, type: 'daily', status: 'active', routine: r, routines: [r], startDate: todayKey(), createdAt: T(), order: T(), category: r === 'gym' ? 'life' : 'private' }));
         setTimeout(() => { const i = document.querySelector(`.calm-add[data-r="${r}"] input`); if (i) i.focus(); }, 30); break;
       }
       case 'calm-edit': {
         const x = state.habits[f.dataset.id]; if (!x) return;
-        commit(() => putRec('habits', Object.assign({}, x, { name: (v.name || x.name).trim(), routine: v.routine || x.routine || '' })));
+        const fd = new FormData(f), rs = fd.getAll('routines'), days = fd.getAll('days').map(Number);
+        if (!rs.length) { toast('Pick at least one list'); return; }
+        if (!days.length) { toast('Pick at least one day'); return; }
+        const sched = days.length === 7 ? { type: x.type === 'weekdays' ? 'daily' : x.type || 'daily', days: [] } : { type: 'weekdays', days };
+        commit(() => putRec('habits', Object.assign({}, x, sched, { name: (v.name || x.name).trim(), routines: rs, routine: rs[0] })));
         closeSheet(); break;
       }
       case 'goal': {
