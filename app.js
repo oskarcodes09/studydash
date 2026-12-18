@@ -335,6 +335,7 @@
       pill.classList.toggle('hidden', ui.view === 'home');
       const big = $('#timerBig'); if (big) big.textContent = timerText();
       document.querySelectorAll('.js-timer').forEach(e => { e.textContent = timerText(); });
+      document.querySelectorAll('.js-timer-ref').forEach(e => { const d0 = C.startOfDay(T()); e.textContent = hmS(refMs(e.dataset.ref, d0, C.addDays(d0, 1))); });
     } else pill.classList.add('hidden');
   }, 1000);
 
@@ -520,7 +521,7 @@
         ${items.length ? `<div class="calm-bar"><span style="width:${items.length ? done / items.length * 100 : 0}%"></span></div>` : ''}
         <ul class="calm-list">${items.map(x => { const on = !!C.habitLog(state, x.id, k); return `<li class="${on ? 'on' : ''}">
           <button class="calm-check" data-action="calm-toggle" data-id="${esc(x.id)}" aria-label="${on ? 'Undo' : 'Done'}: ${esc(x.name)}"><svg viewBox="0 0 24 24"><path d="m6 12.5 4 4 8-9"/></svg></button>
-          <button class="calm-name" data-action="habit-sheet" data-id="${esc(x.id)}">${esc(x.name)}</button></li>`; }).join('')}</ul>
+          <button class="calm-name" data-action="habit-detail" data-id="${esc(x.id)}">${esc(x.name)}</button></li>`; }).join('')}</ul>
         <form class="calm-add" data-form="calm-add" data-r="${r}"><input type="text" name="name" maxlength="60" placeholder="${r === 'gym' ? '+ Add a habit' : '+ Add to ' + name.toLowerCase()}" autocomplete="off" enterkeyhint="done"></form>
         ${st >= 2 ? `<div class="calm-streak">${st} days in a row</div>` : ''}
       </section>`;
@@ -560,12 +561,33 @@
     const rs = x ? routinesOf(x) : (preset && preset.routines) || [], allDays = !x || x.type !== 'weekdays';
     openSheet(`<h2>${x ? 'Edit habit' : 'New habit'}</h2><form data-form="calm-edit" data-id="${esc(id || '')}">
       <label class="ds-field"><span class="lab">Name</span><input type="text" name="name" required maxlength="60" value="${esc(x ? x.name : '')}" placeholder="e.g. Read 10 pages" ${x ? '' : 'autofocus'}></label>
+      <label class="ds-field"><span class="lab">Description (optional)</span><textarea name="desc" rows="2" maxlength="400" placeholder="Why, how, or what counts — only shown when you open the habit">${esc(x ? x.desc || '' : '')}</textarea></label>
       <div class="ds-field"><span class="lab">Days</span><div class="ds-seg">${[[1, 'M'], [2, 'T'], [3, 'W'], [4, 'T'], [5, 'F'], [6, 'S'], [0, 'S']].map(([dw, l]) => `<label><input type="checkbox" name="days" value="${dw}" ${allDays || (x.days || []).includes(dw) ? 'checked' : ''}><span>${l}</span></label>`).join('')}</div><span class="ds-note">It only shows up on these days.</span></div>
       <div class="ds-field"><span class="lab">When</span><div class="ds-seg">${ROUTINES.map(([r, n]) => `<label><input type="checkbox" name="routines" value="${r}" ${rs.includes(r) ? 'checked' : ''}><span>${n}</span></label>`).join('')}</div><span class="ds-note">Nothing picked = Anytime. Pick more than one and a tick counts everywhere.</span></div>
       <button class="btn primary block" type="submit">${x ? 'Save' : 'Add habit'}</button>
       ${x ? `<button class="btn ghost danger block" type="button" style="margin-top:8px" data-action="calm-delete" data-id="${esc(id)}">Delete habit</button>` : ''}</form>`);
   }
 
+
+  /* ===== Time per habit or task: one small block, same everywhere ===== */
+  const hmS = ms => { const m = Math.round(ms / 60000); return m < 60 ? `${m}m` : `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m`; };
+  function refMs(ref, from, to) {
+    let ms = 0;
+    for (const x of C.liveSessions(state)) if (x.taskRef === ref && x.start >= from && x.start < to) ms += x.end - x.start;
+    if (state.timer && state.timer.taskRef === ref && state.timer.startedAt >= from && state.timer.startedAt < to) ms += T() - state.timer.startedAt;
+    return ms;
+  }
+  function timeBlock(ref) {
+    const d0 = C.startOfDay(T()), wk = C.addDays(d0, -((new Date(d0).getDay() + 6) % 7)), running = state.timer && state.timer.taskRef === ref;
+    const today = refMs(ref, d0, C.addDays(d0, 1)), week = refMs(ref, wk, C.addDays(wk, 7)), all = refMs(ref, 0, 9e15);
+    const b = (m, l) => `<button type="button" data-action="time-add" data-ref="${esc(ref)}" data-m="${m}">${l}</button>`;
+    return `<div class="ds-time" data-ref="${esc(ref)}">
+      <div class="ds-time-top"><div><span class="lab">Time today</span><b>${running ? `<span class="js-timer-ref" data-ref="${esc(ref)}">${hmS(today)}</span>` : hmS(today)}</b></div>
+        ${running ? `<button type="button" class="ds-time-go stop" data-action="timer-stop">Stop</button>` : `<button type="button" class="ds-time-go" data-action="time-timer" data-ref="${esc(ref)}" ${state.timer ? 'disabled title="Another timer is running"' : ''}>Start timer</button>`}</div>
+      <div class="ds-time-btns">${b(-15, '−15m')}${b(15, '+15m')}${b(30, '+30m')}${b(60, '+1h')}</div>
+      <span class="ds-note">This week ${hmS(week)} · total ${hmS(all)}</span></div>`;
+  }
+  function refreshTimeBlocks() { document.querySelectorAll('.sheet .ds-time[data-ref]').forEach(e => { e.outerHTML = timeBlock(e.dataset.ref); }); }
 
   /* ===== Tasks: quick add, open vs done, optional deadline + priority ===== */
   const PRI = ['', 'Low', 'Medium', 'High'];
@@ -578,7 +600,8 @@
   }
   function taskRow(t) {
     const due = dueLabel(t), steps = (t.steps || []).filter(x => x && x.title), sd = steps.filter(x => x.done).length;
-    const meta = [due ? `<span class="${due.cls}">${esc(due.txt)}</span>` : '', t.priority ? `<span class="ds-pri p${t.priority}">${PRI[t.priority]}</span>` : '', steps.length ? `<span>${sd}/${steps.length} steps</span>` : '', state.timer && state.timer.taskRef === 'task:' + t.id ? '<span class="today">tracking</span>' : ''].filter(Boolean).join('');
+    const spentMs = refMs('task:' + t.id, 0, 9e15);
+    const meta = [due ? `<span class="${due.cls}">${esc(due.txt)}</span>` : '', spentMs >= 60000 ? `<span>${hmS(spentMs)}</span>` : '', t.priority ? `<span class="ds-pri p${t.priority}">${PRI[t.priority]}</span>` : '', steps.length ? `<span>${sd}/${steps.length} steps</span>` : '', state.timer && state.timer.taskRef === 'task:' + t.id ? '<span class="today">tracking</span>' : ''].filter(Boolean).join('');
     return `<li class="ds-row ${t.completed ? 'on' : ''}"><button class="ds-check" data-action="toggle-task" data-id="${esc(t.id)}" aria-label="${t.completed ? 'Reopen' : 'Complete'}: ${esc(t.title)}">${I_TICK}</button>
       <button class="ds-main" data-action="task-sheet" data-id="${esc(t.id)}"><span class="ds-title">${esc(t.title)}</span>${meta ? `<span class="ds-meta">${meta}</span>` : ''}</button></li>`;
   }
@@ -601,14 +624,12 @@
     const t = id ? state.tasks[id] : null; if (id && (!t || t.deleted)) return;
     const dd = t && t.due ? new Date(t.due) : null, timed = dd && t.dueTime !== false && !(dd.getHours() === 23 && dd.getMinutes() === 59);
     const pad2 = n => String(n).padStart(2, '0'), dk = dd ? `${dd.getFullYear()}-${pad2(dd.getMonth() + 1)}-${pad2(dd.getDate())}` : '', tk = timed ? `${pad2(dd.getHours())}:${pad2(dd.getMinutes())}` : '';
-    const running = t && state.timer && state.timer.taskRef === 'task:' + t.id, spent = t ? C.taskTimeById(state, t.id) : 0;
-    openSheet(`<h2>${t ? 'Edit task' : 'New task'}</h2><form data-form="ds-task" data-id="${esc(id || '')}">
+    openSheet(`<h2>${t ? 'Edit task' : 'New task'}</h2>${t && !t.completed ? timeBlock('task:' + t.id) : ''}<form data-form="ds-task" data-id="${esc(id || '')}">
       <label class="ds-field"><span class="lab">Task</span><input type="text" name="title" required maxlength="120" value="${esc(t ? t.title : '')}" placeholder="What needs doing?" ${t ? '' : 'autofocus'}></label>
       <div class="ds-two"><label class="ds-field"><span class="lab">Deadline</span><input type="date" name="d" value="${dk}"></label><label class="ds-field"><span class="lab">Time</span><input type="time" name="tm" value="${tk}"></label></div>
       <div class="ds-field"><span class="lab">Priority</span><div class="ds-seg">${[0, 1, 2, 3].map(p => `<label><input type="radio" name="priority" value="${p}" ${(t ? t.priority || 0 : 0) === p ? 'checked' : ''}><span>${p ? PRI[p] : 'None'}</span></label>`).join('')}</div></div>
       <label class="ds-field"><span class="lab">Notes</span><textarea name="notes" rows="2" placeholder="Optional">${esc(t ? t.notes || '' : '')}</textarea></label>
       <button class="btn primary block" type="submit">${t ? 'Save' : 'Add task'}</button>
-      ${t && !t.completed ? (running ? `<button class="btn block" type="button" style="margin-top:8px" data-action="timer-stop">Stop timer</button>` : `<button class="btn block" type="button" style="margin-top:8px" data-action="task-timer-close" data-id="${esc(id)}" ${state.timer ? 'disabled' : ''}>Track time on this task${spent ? ` · ${fmtDur(spent)} so far` : ''}</button>`) : ''}
       ${t ? `<button class="btn ghost danger block" type="button" style="margin-top:8px" data-action="delete-task" data-id="${esc(id)}">Delete task</button>` : ''}</form>`);
   }
 
@@ -656,7 +677,9 @@
     openSheet(() => {
       const x = state.habits[id]; if (!x || x.deleted) return null;
       const st = C.habitStreaks(state, [x], T());
-      return `<h2>${esc(x.name)}</h2><div class="ds-note" style="margin:-6px 0 14px">Tap a square to mark that day done or not done.</div>
+      return `<h2>${esc(x.name)}</h2>${x.desc ? `<p class="ds-desc">${esc(x.desc)}</p>` : ''}
+        ${timeBlock('habit:' + x.id)}
+        <div class="ds-note" style="margin:16px 0 10px">Tap a square to mark that day done or not done.</div>
         ${dsHeatmap([x], { editable: true })}
         <div class="ds-stats"><div><span>Streak</span><b>${st.current}d</b></div><div><span>Last 30 days</span><b>${pctS(consistency([x], 30))}</b></div><div><span>Total</span><b>${st.total}</b></div></div>
         <button class="btn block" style="margin-top:16px" data-action="habit-sheet" data-id="${esc(id)}">Edit habit</button>`;
@@ -2106,7 +2129,7 @@
         const sel = $('#timerSubject');
         startTimer(sel && sel.value ? sel.value : null); break;
       }
-      case 'timer-stop': stopTimer(true); break;
+      case 'timer-stop': stopTimer(true); refreshTimeBlocks(); break;
       case 'timer-discard': if (confirm('Discard this timer?')) stopTimer(false); break;
 
       case 'add-cat': {
@@ -2152,6 +2175,18 @@
       case 'calm-exit': ui.view = 'dash'; render(); break;
       case 'calm-settings': openCalmSettings(); break;
       case 'task-sheet': openTaskSheet(d.id || null); break;
+      case 'time-timer': if (!state.timer) startTimer(null, d.ref); refreshTimeBlocks(); break;
+      case 'time-add': {
+        const m = +d.m, ref = d.ref, now = T(), d0 = C.startOfDay(now);
+        const kind = ref.startsWith('task:') ? 'task' : 'study', cat = kind === 'task' ? C.taskCategory(state, state.tasks[ref.slice(5)]) : 'study';
+        if (m > 0) commit(() => putRec('sessions', { id: C.uid(), subjectId: null, start: now - m * 60000, end: now, notes: '', taskRef: ref, source: 'manual', kind, category: cat }));
+        else {
+          let left = -m * 60000; const mine = C.liveSessions(state).filter(x => x.taskRef === ref && x.start >= d0).sort((a, b) => b.end - a.end);
+          if (!mine.length) { toast('Nothing logged today'); break; }
+          commit(() => { for (const x of mine) { if (left <= 0) break; const dur = x.end - x.start; if (dur <= left) { putRec('sessions', Object.assign({}, x, { deleted: true })); left -= dur; } else { putRec('sessions', Object.assign({}, x, { end: x.end - left })); left = 0; } } });
+        }
+        refreshTimeBlocks(); break;
+      }
       case 'ds-done-toggle': ui.showDone = !ui.showDone; render(); break;
       case 'ds-clear-done': if (confirm('Delete all completed tasks?')) commit(() => Object.values(state.tasks).filter(t => t.completed && !t.deleted).forEach(t => putRec('tasks', Object.assign({}, t, { deleted: true })))); break;
       case 'habit-detail': openHabitDetail(d.id); break;
@@ -2388,7 +2423,7 @@
         const fd = new FormData(f), rs = fd.getAll('routines'), days = fd.getAll('days').map(Number);
         if (!days.length) { toast('Pick at least one day'); return; }
         const sched = days.length === 7 ? { type: x.type === 'weekdays' ? 'daily' : x.type || 'daily', days: [] } : { type: 'weekdays', days };
-        commit(() => putRec('habits', Object.assign({}, x, sched, { name: (v.name || x.name || '').trim(), routines: rs, routine: rs[0] || '' })));
+        commit(() => putRec('habits', Object.assign({}, x, sched, { name: (v.name || x.name || '').trim(), desc: (v.desc || '').trim(), routines: rs, routine: rs[0] || '' })));
         closeSheet(); break;
       }
       case 'goal': {
