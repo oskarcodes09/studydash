@@ -480,10 +480,10 @@
   /* ----- Calm mode: three checklists — Morning, Evening, Gym. Nothing else. ----- */
   const ROUTINES = [['morning', 'Morning', '<svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="4"/><path d="M12 4v2M5.6 6.6l1.4 1.4M18.4 6.6 17 8M3 17h18M7 20h10"/></svg>'],
     ['evening', 'Evening', '<svg viewBox="0 0 24 24"><path d="M19 14.5A7.5 7.5 0 0 1 9.5 5a7.5 7.5 0 1 0 9.5 9.5Z"/></svg>'],
-    ['gym', 'Gym', '<svg viewBox="0 0 24 24"><path d="M6.5 7v10M17.5 7v10M3.5 9.5v5M20.5 9.5v5M6.5 12h11"/></svg>']];
+    ['gym', 'Anytime', '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>']];
   // An item can live in several lists (one habit, one log: ticking it anywhere ticks it everywhere).
   const routinesOf = h => Array.isArray(h.routines) ? h.routines : h.routine ? [h.routine] : [];
-  const routineAll = r => C.liveHabits(state).filter(h => h.status === 'active' && routinesOf(h).includes(r)).sort((a, b) => (a.order ?? a.createdAt ?? 0) - (b.order ?? b.createdAt ?? 0));
+  const routineAll = r => C.liveHabits(state).filter(h => h.status === 'active' && (routinesOf(h).includes(r) || (r === 'gym' && !routinesOf(h).length))).sort((a, b) => (a.order ?? a.createdAt ?? 0) - (b.order ?? b.createdAt ?? 0));
   // Only the items due today show up (specific weekdays stay invisible on other days); something already ticked today stays.
   const dueOn = (h, t) => C.habitExpected(h, t) || !!C.habitLog(state, h.id, C.dayKey(t));
   const routineItems = r => routineAll(r).filter(h => dueOn(h, T()));
@@ -518,7 +518,7 @@
         <ul class="calm-list">${items.map(x => { const on = !!C.habitLog(state, x.id, k); return `<li class="${on ? 'on' : ''}">
           <button class="calm-check" data-action="calm-toggle" data-id="${esc(x.id)}" aria-label="${on ? 'Undo' : 'Done'}: ${esc(x.name)}"><svg viewBox="0 0 24 24"><path d="m6 12.5 4 4 8-9"/></svg></button>
           <button class="calm-name" data-action="habit-sheet" data-id="${esc(x.id)}">${esc(x.name)}</button></li>`; }).join('')}</ul>
-        <form class="calm-add" data-form="calm-add" data-r="${r}"><input type="text" name="name" maxlength="60" placeholder="+ Add to ${name.toLowerCase()}" autocomplete="off" enterkeyhint="done"></form>
+        <form class="calm-add" data-form="calm-add" data-r="${r}"><input type="text" name="name" maxlength="60" placeholder="${r === 'gym' ? '+ Add a habit' : '+ Add to ' + name.toLowerCase()}" autocomplete="off" enterkeyhint="done"></form>
         ${st >= 2 ? `<div class="calm-streak">${st} days in a row</div>` : ''}
       </section>`;
     }
@@ -558,7 +558,7 @@
     openSheet(`<h2>${x ? 'Edit habit' : 'New habit'}</h2><form data-form="calm-edit" data-id="${esc(id || '')}">
       <label class="ds-field"><span class="lab">Name</span><input type="text" name="name" required maxlength="60" value="${esc(x ? x.name : '')}" placeholder="e.g. Read 10 pages" ${x ? '' : 'autofocus'}></label>
       <div class="ds-field"><span class="lab">Days</span><div class="ds-seg">${[[1, 'M'], [2, 'T'], [3, 'W'], [4, 'T'], [5, 'F'], [6, 'S'], [0, 'S']].map(([dw, l]) => `<label><input type="checkbox" name="days" value="${dw}" ${allDays || (x.days || []).includes(dw) ? 'checked' : ''}><span>${l}</span></label>`).join('')}</div><span class="ds-note">It only shows up on these days.</span></div>
-      <div class="ds-field"><span class="lab">Also on Today (optional)</span><div class="ds-seg">${ROUTINES.map(([r, n]) => `<label><input type="checkbox" name="routines" value="${r}" ${rs.includes(r) ? 'checked' : ''}><span>${n}</span></label>`).join('')}</div><span class="ds-note">Ticking it in one place ticks it everywhere.</span></div>
+      <div class="ds-field"><span class="lab">When</span><div class="ds-seg">${ROUTINES.map(([r, n]) => `<label><input type="checkbox" name="routines" value="${r}" ${rs.includes(r) ? 'checked' : ''}><span>${n}</span></label>`).join('')}</div><span class="ds-note">Nothing picked = Anytime. Pick more than one and a tick counts everywhere.</span></div>
       <button class="btn primary block" type="submit">${x ? 'Save' : 'Add habit'}</button>
       ${x ? `<button class="btn ghost danger block" type="button" style="margin-top:8px" data-action="calm-delete" data-id="${esc(id)}">Delete habit</button>` : ''}</form>`);
   }
