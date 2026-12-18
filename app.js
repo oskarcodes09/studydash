@@ -16,7 +16,7 @@
   /* ================= State ================= */
   let state = load();
   const ui = {
-    view: 'dash', space: 'dash', calMode: 'week', calDate: Date.now(), showAllEvents: false,
+    view: localStorage.getItem('orbit:calm') === '0' ? 'dash' : 'calm', space: 'dash', calMode: 'week', calDate: Date.now(), showAllEvents: false,
     taskWeek: C.startOfWeek(Date.now(), state.settings.weekStartsOn), taskFilter: 'all',
     statWeek: C.startOfWeek(Date.now(), state.settings.weekStartsOn), donutRange: 'week',
     syncing: false, syncError: '', lastSync: 0, showPastExams: false, hOpen: {}, inboxFilter: 'open'
@@ -338,10 +338,10 @@
   }, 1000);
 
   /* ================= Rendering ================= */
-  const TITLES = { dash: 'ORBIT', profile: 'PROFILE', home: 'TODAY', calendar: 'CALENDAR', tasks: 'TASKS', subjects: 'SUBJECTS', exams: 'EXAMS', analytics: 'ANALYTICS', habits: 'HABITS', goal: 'GOAL', inbox: 'INBOX', more: 'MORE' };
+  const TITLES = { calm: 'TODAY', dash: 'ORBIT', profile: 'PROFILE', home: 'TODAY', calendar: 'CALENDAR', tasks: 'TASKS', subjects: 'SUBJECTS', exams: 'EXAMS', analytics: 'ANALYTICS', habits: 'HABITS', goal: 'GOAL', inbox: 'INBOX', more: 'MORE' };
   let lastView = null;
   /* ================= Shell: Home · Tasks · Gym · Profile ================= */
-  const spaceOf = view => view === 'dash' ? 'dash' : view === 'profile' ? 'profile' : 'tasks';
+  const spaceOf = view => view === 'calm' ? 'calm' : view === 'dash' ? 'dash' : view === 'profile' ? 'profile' : 'tasks';
   const SUBTAB = { goal: 'habits', subjects: 'more', exams: 'more', analytics: 'more' };
   let gymFrame = null;
   function satPx() { const p = $('#satProbe'); return p ? parseFloat(getComputedStyle(p).paddingTop) || 0 : 0; }
@@ -374,6 +374,7 @@
     if (ui.space !== 'gym') ui.space = spaceOf(ui.view);
     if (ui.space === 'tasks') ui.tasksView = ui.view;
     document.body.classList.toggle('space-gym', ui.space === 'gym');
+    document.body.classList.toggle('calm', ui.space === 'calm');
     $('#gymHost').classList.toggle('hidden', ui.space !== 'gym');
     $('#subnav').classList.toggle('hidden', ui.space !== 'tasks');
     const sv = SUBTAB[ui.view] || ui.view;
@@ -474,6 +475,52 @@
   const VIEWS = {};
 
   /* ----- Dashboard ----- */
+  /* ----- Calm mode: three checklists — Morning, Evening, Gym. Nothing else. ----- */
+  const ROUTINES = [['morning', 'Morning', '<svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="4"/><path d="M12 4v2M5.6 6.6l1.4 1.4M18.4 6.6 17 8M3 17h18M7 20h10"/></svg>'],
+    ['evening', 'Evening', '<svg viewBox="0 0 24 24"><path d="M19 14.5A7.5 7.5 0 0 1 9.5 5a7.5 7.5 0 1 0 9.5 9.5Z"/></svg>'],
+    ['gym', 'Gym', '<svg viewBox="0 0 24 24"><path d="M6.5 7v10M17.5 7v10M3.5 9.5v5M20.5 9.5v5M6.5 12h11"/></svg>']];
+  const routineItems = r => C.liveHabits(state).filter(h => h.status === 'active' && h.routine === r).sort((a, b) => (a.order ?? a.createdAt ?? 0) - (b.order ?? b.createdAt ?? 0));
+  function routineStreak(r) { // days in a row with every item of the routine done (today counts once it is complete)
+    const items = routineItems(r); if (!items.length) return 0;
+    let n = 0, t = C.startOfDay(T());
+    for (let i = 0; i < 730; i++) {
+      const day = C.addDays(t, -i), k = C.dayKey(day), due = items.filter(h => !h.startDate || h.startDate <= k);
+      const all = due.length && due.every(h => C.habitLog(state, h.id, k));
+      if (all) n++; else if (i === 0) continue; else break;
+    }
+    return n;
+  }
+  VIEWS.calm = function () {
+    const now = T(), k = todayKey(), hr = new Date(now).getHours(), cur = hr < 12 ? 'morning' : hr >= 17 ? 'evening' : null;
+    let h = `<div class="calm-wrap"><header class="calm-head"><div><div class="calm-date">${esc(new Date(now).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }))}</div><h1>Today</h1></div>
+      <button class="calm-more" data-action="calm-exit" aria-label="Open full Orbit">Orbit ›</button></header>`;
+    for (const [r, name, ico] of ROUTINES) {
+      const items = routineItems(r), done = items.filter(x => C.habitLog(state, x.id, k)).length, st = routineStreak(r), all = items.length && done === items.length;
+      h += `<section class="calm-card ${r === cur ? 'now' : ''} ${all ? 'complete' : ''}" data-r="${r}">
+        <div class="calm-ch"><span class="calm-ico">${ico}</span><h2>${name}</h2><span class="calm-n">${items.length ? (all ? 'Done' : `${done} of ${items.length}`) : ''}</span></div>
+        ${items.length ? `<div class="calm-bar"><span style="width:${items.length ? done / items.length * 100 : 0}%"></span></div>` : ''}
+        <ul class="calm-list">${items.map(x => { const on = !!C.habitLog(state, x.id, k); return `<li class="${on ? 'on' : ''}">
+          <button class="calm-check" data-action="calm-toggle" data-id="${esc(x.id)}" aria-label="${on ? 'Undo' : 'Done'}: ${esc(x.name)}"><svg viewBox="0 0 24 24"><path d="m6 12.5 4 4 8-9"/></svg></button>
+          <button class="calm-name" data-action="calm-edit" data-id="${esc(x.id)}">${esc(x.name)}</button></li>`; }).join('')}</ul>
+        <form class="calm-add" data-form="calm-add" data-r="${r}"><input type="text" name="name" maxlength="60" placeholder="+ Add to ${name.toLowerCase()}" autocomplete="off" enterkeyhint="done"></form>
+        ${st >= 2 ? `<div class="calm-streak">${st} days in a row</div>` : ''}
+        ${r === 'gym' ? `<button class="calm-link" data-action="space" data-space="gym">Log weight, steps, cardio ›</button>` : ''}
+      </section>`;
+    }
+    const loose = C.liveHabits(state).filter(x => x.status === 'active' && !['morning', 'evening', 'gym'].includes(x.routine));
+    if (loose.length) h += `<section class="calm-card calm-loose"><div class="calm-ch"><h2>Not sorted yet</h2></div><p class="calm-hint">Your existing habits. Tap one to put it in Morning, Evening or Gym.</p>
+      <ul class="calm-list">${loose.map(x => `<li><button class="calm-name" data-action="calm-edit" data-id="${esc(x.id)}">${esc(x.name)}</button></li>`).join('')}</ul></section>`;
+    return h + '</div>';
+  };
+  function openCalmEdit(id) {
+    const x = state.habits[id]; if (!x) return;
+    openSheet(`<h2>Edit</h2><form data-form="calm-edit" data-id="${esc(id)}">
+      <label class="f"><span>Name</span><input type="text" name="name" required maxlength="60" value="${esc(x.name)}"></label>
+      <div class="f"><span class="flabel">List</span><div class="seg calm-seg">${ROUTINES.map(([r, n]) => `<label><input type="radio" name="routine" value="${r}" ${x.routine === r ? 'checked' : ''}><span>${n}</span></label>`).join('')}</div></div>
+      <button class="btn primary block" type="submit">Save</button>
+      <button class="btn ghost danger block" type="button" style="margin-top:8px" data-action="calm-delete" data-id="${esc(id)}">Delete</button></form>`);
+  }
+
   /* ----- Dashboard: one look at both sections ----- */
   function gymSummary() { try { const x = JSON.parse(localStorage.getItem('pl:summary')); return x && x.date === todayKey() ? x : x ? Object.assign(x, { stale: true }) : null; } catch (e) { return null; } }
   const ICO_T = '<svg viewBox="0 0 24 24"><path d="m4 6.5 2 2 3.5-3.5M4 15.5l2 2 3.5-3.5M13 7h7M13 16h7"/></svg>';
@@ -489,6 +536,7 @@
     const line = [tt.total ? `${tt.total - tt.done} task${tt.total - tt.done === 1 ? '' : 's'} left` : '', hb.length ? `${hb.length - hDone} habit${hb.length - hDone === 1 ? '' : 's'} to go` : '', gymToday ? gymToday.toLowerCase() === 'rest day' ? 'rest day' : gymToday + ' day' : ''].filter(Boolean).join(' · ');
     const dur = ms => { const m = Math.round(ms / 60000); return m >= 60 ? Math.floor(m / 60) + 'h ' + String(m % 60).padStart(2, '0') + 'm' : m + 'm'; };
     let h = `<div class="dash">
+      <button class="calm-back" data-action="calm-enter">‹ Simple view</button>
       <header class="dash-hello"><div class="dash-date">${esc(new Date(now).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }).toUpperCase())}</div><h1>${greet}</h1>${line ? `<p>${esc(line)}</p>` : ''}</header>
       <div class="space-grid">
         <button class="space-card sc-tasks" data-action="space" data-space="tasks" style="--sc:var(--accent)">
@@ -544,6 +592,8 @@
         <div class="pf-sync"><div><span>TASKS</span><b>${esc($('#syncStatus') ? $('#syncStatus').textContent : '')}</b></div><div><span>GYM</span><b>${g ? (g.synced ? 'Syncing with Drive' : 'This device only') : '—'}</b></div></div>
         ${on ? `<button class="btn ghost block" data-action="sign-out">Sign out</button>` : `<button class="btn primary block" data-action="welcome-google">${ever ? 'Sign in again' : 'Continue with Google'}</button>`}
       </div>
+      <div class="pf-sec">START SCREEN</div>
+      <div class="pf-list">${localStorage.getItem('orbit:calm') === '0' ? row('calm-enter', 'Open in simple view', 'Only Morning, Evening and Gym checklists') : row('calm-off', 'Open on the full dashboard', 'Now: simple view with Morning, Evening, Gym')}</div>
       <div class="pf-sec">TASKS</div>
       <div class="pf-list">${row('tasks-settings', 'Settings', 'Calendars, categories, week start, sign-in method')}${row('goto', 'Subjects, exams & analytics', '', 'data-view="more"')}${row('open-rules', 'Rules I live by', C.liveRules(state).length + ' rules')}</div>
       <div class="pf-sec">GYM</div>
@@ -1930,6 +1980,18 @@
       case 'open-habit': openHabit(d.id); break;
       case 'toggle-hsec': ui.hOpen[d.s] = !ui.hOpen[d.s]; render(); break;
       case 'hm-cell': { const i = $('#hmInfo'); if (i) { i.textContent = d.info; i.classList.remove('faint'); } document.querySelectorAll('.hc.sel').forEach(x => x.classList.remove('sel')); el.classList.add('sel'); break; }
+      case 'calm-toggle': {
+        const x = hab(d.id); if (!x) break;
+        const k = todayKey(), key = x.id + '|' + k, cur = C.habitLog(state, x.id, k);
+        commit(() => putRec('habitLogs', cur ? Object.assign({}, state.habitLogs[key], { key, deleted: true }) : { key, habitId: x.id, date: k, tiny: false, at: T(), deleted: false }));
+        if (navigator.vibrate && !cur) navigator.vibrate(8);
+        break;
+      }
+      case 'calm-edit': openCalmEdit(d.id); break;
+      case 'calm-delete': if (confirm('Delete this item? Its history is removed from the lists.')) { commit(() => putRec('habits', Object.assign({}, state.habits[d.id], { deleted: true }))); closeSheet(); } break;
+      case 'calm-exit': ui.view = 'dash'; render(); break;
+      case 'calm-enter': localStorage.removeItem('orbit:calm'); ui.view = 'calm'; render(); break;
+      case 'calm-off': localStorage.setItem('orbit:calm', '0'); toast('Orbit now opens on the full dashboard'); render(); break;
       case 'habit-check': {
         const h = hab(d.id); if (!h) break;
         const k = todayKey(), key = h.id + '|' + k, cur = C.habitLog(state, h.id, k);
@@ -2117,6 +2179,17 @@
           goalIds: new FormData(f).getAll('goalIds').concat((prev.goalIds || []).filter(x => !state.goals[x] || state.goals[x].deleted)) });
         commit(() => putRec('habits', rec));
         closeSheet(); toast(f.dataset.id ? 'Habit saved' : 'Habit created — start small'); break;
+      }
+      case 'calm-add': {
+        const name = (v.name || '').trim(); if (!name) return;
+        const r = f.dataset.r, id = C.uid();
+        commit(() => putRec('habits', { id, name, type: 'daily', status: 'active', routine: r, startDate: todayKey(), createdAt: T(), order: T(), category: r === 'gym' ? 'life' : 'private' }));
+        setTimeout(() => { const i = document.querySelector(`.calm-add[data-r="${r}"] input`); if (i) i.focus(); }, 30); break;
+      }
+      case 'calm-edit': {
+        const x = state.habits[f.dataset.id]; if (!x) return;
+        commit(() => putRec('habits', Object.assign({}, x, { name: (v.name || x.name).trim(), routine: v.routine || x.routine || '' })));
+        closeSheet(); break;
       }
       case 'goal': {
         const name = (v.name || '').trim(); if (!name) return;

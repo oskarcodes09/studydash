@@ -679,3 +679,44 @@ body.space-gym .topbar, body.space-gym #banner, body.space-gym #view, body.space
 .wl-spaces b { display: block; font-size: 13px; } .wl-spaces span { display: block; font-size: 11.5px; color: var(--faint); margin-top: 4px; line-height: 1.4; }
 .welcome .btn.block + .btn.block { margin-top: 8px; }
 .wl-fine { color: var(--faint); font-size: 11.5px; line-height: 1.55; margin-top: 16px; text-align: center; }
+
+/* =================== Calm mode =================== */
+body.calm .topbar, body.calm #nav, body.calm #subnav, body.calm #banner, body.calm .fab, body.calm .timer-pill { display: none !important; }
+body.calm { --calm-font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
+body.calm #view { padding-top: 0; padding-bottom: calc(40px + var(--sab)); }
+.calm-wrap { max-width: 560px; margin: 0 auto; padding: calc(var(--sat) + 22px) 6px 0; font-family: var(--calm-font); letter-spacing: 0; }
+.calm-head { display: flex; align-items: flex-end; justify-content: space-between; margin: 0 4px 22px; }
+.calm-date { font-size: 13px; color: var(--muted); }
+.calm-head h1 { font-size: 30px; font-weight: 650; letter-spacing: -.02em; margin: 2px 0 0; font-family: var(--calm-font); }
+.calm-more { background: none; border: 0; color: var(--faint); font: 500 13px var(--calm-font); padding: 8px 4px; cursor: pointer; }
+.calm-card { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 18px 18px 8px; margin-bottom: 14px; transition: border-color .3s; }
+.calm-card.now { border-color: color-mix(in srgb, var(--text) 18%, var(--line)); }
+.calm-ch { display: flex; align-items: center; gap: 10px; }
+.calm-ico { width: 22px; height: 22px; color: var(--muted); display: grid; place-items: center; }
+.calm-ico svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.calm-card h2 { font: 600 17px var(--calm-font); letter-spacing: -.01em; margin: 0; flex: 1; text-transform: none; }
+.calm-n { font-size: 13px; color: var(--faint); font-variant-numeric: tabular-nums; }
+.calm-card.complete .calm-n { color: var(--up); }
+.calm-bar { height: 3px; border-radius: 2px; background: var(--line); margin: 12px 0 4px; overflow: hidden; }
+.calm-bar span { display: block; height: 100%; background: var(--up); border-radius: 2px; transition: width .4s ease; }
+.calm-list { list-style: none; margin: 6px 0 0; padding: 0; }
+.calm-list li { display: flex; align-items: center; gap: 12px; min-height: 48px; border-bottom: 1px solid color-mix(in srgb, var(--line) 70%, transparent); }
+.calm-list li:last-child { border-bottom: 0; }
+.calm-check { width: 26px; height: 26px; flex: none; border-radius: 50%; border: 1.5px solid var(--line-strong); background: none; display: grid; place-items: center; cursor: pointer; padding: 0; transition: background .2s, border-color .2s; }
+.calm-check svg { width: 15px; height: 15px; fill: none; stroke: #0a0b0d; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; opacity: 0; transition: opacity .15s; }
+li.on .calm-check { background: var(--up); border-color: var(--up); }
+li.on .calm-check svg { opacity: 1; }
+.calm-name { flex: 1; text-align: left; background: none; border: 0; padding: 12px 0; font: 400 16px var(--calm-font); color: var(--text); cursor: pointer; }
+li.on .calm-name { color: var(--faint); text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--faint) 60%, transparent); }
+.calm-add input { width: 100%; background: none; border: 0; padding: 14px 0 12px 38px; font: 400 15px var(--calm-font); color: var(--text); outline: none; }
+.calm-add input::placeholder { color: var(--faint); }
+.calm-streak { font-size: 12.5px; color: var(--muted); padding: 0 0 10px 38px; margin-top: -4px; }
+.calm-link { display: block; background: none; border: 0; border-top: 1px solid var(--line); width: 100%; text-align: left; padding: 12px 0 10px; font: 400 13.5px var(--calm-font); color: var(--muted); cursor: pointer; }
+.calm-loose h2 { font-size: 15px; color: var(--muted); }
+.calm-hint { font-size: 13px; color: var(--faint); margin: 6px 0 0; line-height: 1.45; }
+.calm-loose .calm-name { padding-left: 0; }
+.calm-seg { display: flex; gap: 6px; }
+.calm-seg label { flex: 1; } .calm-seg input { position: absolute; opacity: 0; pointer-events: none; }
+.calm-seg span { display: block; text-align: center; padding: 11px 6px; border: 1px solid var(--line); border-radius: 10px; font: 500 14px var(--calm-font); color: var(--muted); cursor: pointer; }
+.calm-seg input:checked + span { border-color: var(--up); color: var(--text); background: rgba(22,199,132,.08); }
+.calm-back { background: none; border: 0; color: var(--muted); font: inherit; font-size: 11px; letter-spacing: .08em; padding: 4px 2px; cursor: pointer; }
