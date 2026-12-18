@@ -1385,6 +1385,22 @@
       <button class="btn primary block" type="submit">Save</button>
       ${r ? `<button class="btn danger block" style="margin-top:8px" type="button" data-action="rule-delete" data-id="${esc(id)}">Delete rule</button>` : ''}</form>`);
   }
+  /* Setup link: #habits=[{"name":"Cardio","lists":["morning"]},…] — adds missing habits, or puts an existing one (same name) into those lists. */
+  function importHabitsFromHash() {
+    const m = location.hash.match(/^#habits=(.+)$/); if (!m) return;
+    try {
+      const list = JSON.parse(decodeURIComponent(m[1])); let added = 0, moved = 0, n = 0;
+      commit(() => { for (const it of list) {
+        const name = String(it.name || '').trim().slice(0, 60), lists = (it.lists || []).filter(x => ['morning', 'evening', 'gym'].includes(x)); if (!name) continue;
+        const ex = C.liveHabits(state, { all: true }).find(h => h.status !== 'archived' && h.name.trim().toLowerCase() === name.toLowerCase() && (!lists.length || !routinesOf(h).length || routinesOf(h).some(r => lists.includes(r))));
+        if (ex) { putRec('habits', Object.assign({}, ex, { name, routines: [...new Set(routinesOf(ex).concat(lists))], routine: routinesOf(ex)[0] || lists[0] || '' })); moved++; }
+        else { putRec('habits', { id: C.uid(), name, type: 'daily', status: 'active', routines: lists, routine: lists[0] || '', startDate: todayKey(), createdAt: T() + n, order: T() + n, category: 'private' }); added++; }
+        n++;
+      } });
+      setTimeout(() => toast(`${added} habit${added === 1 ? '' : 's'} added${moved ? ` · ${moved} updated` : ''}`), 300);
+    } catch (e) { }
+    history.replaceState(null, '', location.pathname + location.search);
+  }
   function importRulesFromHash() {
     const m = location.hash.match(/^#rules=(.+)$/); if (!m) return;
     try {
@@ -2487,7 +2503,7 @@
   }
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 
-  importRulesFromHash();
+  importRulesFromHash(); importHabitsFromHash();
   Auth.init();
   { const hasData = C.liveHabits(state, { all: true }).length || Object.keys(state.tasks || {}).length || Object.keys(state.calEvents || {}).length;
     if (!Auth.everConnected() && !hasData && !localStorage.getItem('orbit:welcomed') && !localStorage.getItem('pl:connected')) $('#welcome').classList.remove('hidden'); }
