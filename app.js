@@ -16,7 +16,7 @@
   /* ================= State ================= */
   let state = load();
   const ui = {
-    view: localStorage.getItem('orbit:calm') === '0' ? 'dash' : 'calm', space: 'dash', calMode: 'week', calDate: Date.now(), showAllEvents: false,
+    view: 'calm', space: 'calm', calMode: 'week', calDate: Date.now(), showAllEvents: false,
     taskWeek: C.startOfWeek(Date.now(), state.settings.weekStartsOn), taskFilter: 'all',
     statWeek: C.startOfWeek(Date.now(), state.settings.weekStartsOn), donutRange: 'week',
     syncing: false, syncError: '', lastSync: 0, showPastExams: false, hOpen: {}, inboxFilter: 'open'
@@ -499,7 +499,8 @@
   VIEWS.calm = function () {
     const now = T(), k = todayKey(), hr = new Date(now).getHours(), cur = hr < 12 ? 'morning' : hr >= 17 ? 'evening' : null;
     let h = `<div class="calm-wrap"><header class="calm-head"><div><div class="calm-date">${esc(new Date(now).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }))}</div><h1>Today</h1></div>
-      <button class="calm-more" data-action="calm-exit" aria-label="Open full Orbit">Orbit ›</button></header>`;
+      <button class="calm-more" data-action="calm-settings" aria-label="Settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></svg></button></header>`;
+    h += hoursCard();
     for (const [r, name, ico] of ROUTINES) {
       const items = routineItems(r), done = items.filter(x => C.habitLog(state, x.id, k)).length, st = routineStreak(r), all = items.length && done === items.length;
       h += `<section class="calm-card ${r === cur ? 'now' : ''} ${all ? 'complete' : ''}" data-r="${r}">
@@ -510,7 +511,6 @@
           <button class="calm-name" data-action="calm-edit" data-id="${esc(x.id)}">${esc(x.name)}</button></li>`; }).join('')}</ul>
         <form class="calm-add" data-form="calm-add" data-r="${r}"><input type="text" name="name" maxlength="60" placeholder="+ Add to ${name.toLowerCase()}" autocomplete="off" enterkeyhint="done"></form>
         ${st >= 2 ? `<div class="calm-streak">${st} days in a row</div>` : ''}
-        ${r === 'gym' ? `<button class="calm-link" data-action="space" data-space="gym">Log weight, steps, cardio ›</button>` : ''}
       </section>`;
     }
     const loose = C.liveHabits(state).filter(x => x.status === 'active' && !routinesOf(x).length);
@@ -518,6 +518,34 @@
       <ul class="calm-list">${loose.map(x => `<li><button class="calm-name" data-action="calm-edit" data-id="${esc(x.id)}">${esc(x.name)}</button></li>`).join('')}</ul></section>`;
     return h + '</div>';
   };
+  /* Hours tracked: one start/stop timer, today and this week. Uses the same sessions as before. */
+  function hoursCard() {
+    const now = T(), d0 = C.startOfDay(now), ws = C.addDays(d0, -((new Date(d0).getDay() + 6) % 7));
+    const ses = C.liveSessions(state), run = state.timer ? now - state.timer.startedAt : 0;
+    const inDay = t0 => ses.filter(x => x.start >= t0 && x.start < C.addDays(t0, 1)).reduce((a, x) => a + (x.end - x.start), 0) + (state.timer && state.timer.startedAt >= t0 && state.timer.startedAt < C.addDays(t0, 1) ? run : 0);
+    const days = Array.from({ length: 7 }, (_, i) => C.addDays(ws, i)), vals = days.map(inDay), max = Math.max(3600000, ...vals);
+    const today = inDay(d0), week = vals.reduce((a, b) => a + b, 0);
+    const hm = ms => { const m = Math.round(ms / 60000); return `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m`; };
+    return `<section class="calm-card calm-hours">
+      <div class="calm-ch"><span class="calm-ico"><svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M10 2h4"/></svg></span><h2>Hours</h2><span class="calm-n">${hm(week)} this week</span></div>
+      <div class="hrs-main"><div><div class="hrs-big" ${state.timer ? 'id="timerBig"' : ''}>${state.timer ? timerText() : hm(today)}</div><div class="hrs-cap">${state.timer ? 'Tracking now' : 'Today'}</div></div>
+        ${state.timer ? `<button class="hrs-btn stop" data-action="timer-stop">Stop</button>` : `<button class="hrs-btn" data-action="calm-timer">Start</button>`}</div>
+      <div class="hrs-week">${days.map((t, i) => `<div class="${t === d0 ? 'today' : ''}"><i style="height:${Math.max(vals[i] ? 6 : 2, Math.round(vals[i] / max * 44))}px"></i><span>${'MTWTFSS'[i]}</span></div>`).join('')}</div>
+      <button class="calm-link" data-action="calm-addtime">Forgot to start? Add time ›</button>
+    </section>`;
+  }
+  function openCalmSettings() {
+    const on = Auth.valid(), ever = Auth.everConnected();
+    openSheet(`<h2>Settings</h2>
+      <div class="pf-acc"><span class="dot ${on ? 'on' : ever ? 'err' : ''}"></span><div class="grow"><b>Google</b><span>${on ? 'Signed in · syncing between your devices' : ever ? 'Session expired — sign in again to keep syncing' : 'Not signed in · saved on this device only'}</span></div></div>
+      ${on ? `<button class="btn ghost block" data-action="sign-out">Sign out</button>` : `<button class="btn primary block" data-action="welcome-google">${ever ? 'Sign in again' : 'Sign in with Google'}</button>`}`);
+  }
+  function openAddTime() {
+    openSheet(`<h2>Add time</h2><form data-form="calm-time">
+      <div class="row" style="gap:8px"><label class="f grow"><span>Hours</span><input type="text" inputmode="numeric" name="h" placeholder="0"></label><label class="f grow"><span>Minutes</span><input type="text" inputmode="numeric" name="m" placeholder="0"></label></div>
+      <label class="f"><span>Day</span><input type="date" name="day" value="${todayKey()}" max="${todayKey()}"></label>
+      <button class="btn primary block" type="submit">Add</button></form>`);
+  }
   function openCalmEdit(id) {
     const x = state.habits[id]; if (!x) return;
     openSheet(`<h2>Edit</h2><form data-form="calm-edit" data-id="${esc(id)}">
@@ -1997,7 +2025,10 @@
       case 'calm-edit': openCalmEdit(d.id); break;
       case 'calm-delete': if (confirm('Delete this item? Its history is removed from the lists.')) { commit(() => putRec('habits', Object.assign({}, state.habits[d.id], { deleted: true }))); closeSheet(); } break;
       case 'calm-exit': ui.view = 'dash'; render(); break;
-      case 'calm-enter': localStorage.removeItem('orbit:calm'); ui.view = 'calm'; render(); break;
+      case 'calm-settings': openCalmSettings(); break;
+      case 'calm-addtime': openAddTime(); break;
+      case 'calm-timer': if (!state.timer) startTimer(null); break;
+      case 'calm-enter': ui.view = 'calm'; render(); break;
       case 'calm-off': localStorage.setItem('orbit:calm', '0'); toast('Orbit now opens on the full dashboard'); render(); break;
       case 'habit-check': {
         const h = hab(d.id); if (!h) break;
@@ -2186,6 +2217,13 @@
           goalIds: new FormData(f).getAll('goalIds').concat((prev.goalIds || []).filter(x => !state.goals[x] || state.goals[x].deleted)) });
         commit(() => putRec('habits', rec));
         closeSheet(); toast(f.dataset.id ? 'Habit saved' : 'Habit created — start small'); break;
+      }
+      case 'calm-time': {
+        const ms = ((parseInt(v.h, 10) || 0) * 60 + (parseInt(v.m, 10) || 0)) * 60000; if (ms < 60000) { toast('Enter some time'); return; }
+        const [y, mo, dd] = (v.day || todayKey()).split('-').map(Number), base = new Date(y, mo - 1, dd, 12).getTime();
+        const end = Math.min(T(), base + ms / 2 > C.addDays(C.startOfDay(base), 1) ? C.addDays(C.startOfDay(base), 1) - 1 : base + ms / 2), start = end - ms;
+        commit(() => putRec('sessions', { id: C.uid(), subjectId: null, start, end, notes: '', taskRef: null, source: 'manual', kind: 'study', category: 'study' }));
+        closeSheet(); toast('Time added'); break;
       }
       case 'calm-add': {
         const name = (v.name || '').trim(); if (!name) return;

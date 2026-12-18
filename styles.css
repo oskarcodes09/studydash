@@ -681,9 +681,9 @@ body.space-gym .topbar, body.space-gym #banner, body.space-gym #view, body.space
 .wl-fine { color: var(--faint); font-size: 11.5px; line-height: 1.55; margin-top: 16px; text-align: center; }
 
 /* =================== Calm mode =================== */
-body.calm .topbar, body.calm #nav, body.calm #subnav, body.calm #banner, body.calm .fab, body.calm .timer-pill { display: none !important; }
+body.calm .topbar, body.calm #subnav, body.calm #banner, body.calm .fab, body.calm .timer-pill { display: none !important; }
 body.calm { --calm-font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
-body.calm #view { padding-top: 0; padding-bottom: calc(40px + var(--sab)); }
+body.calm #view { padding-top: 0; padding-bottom: calc(var(--nav-h) + var(--sab) + 30px); }
 .calm-wrap { max-width: 560px; margin: 0 auto; padding: calc(var(--sat) + 22px) 6px 0; font-family: var(--calm-font); letter-spacing: 0; }
 .calm-head { display: flex; align-items: flex-end; justify-content: space-between; margin: 0 4px 22px; }
 .calm-date { font-size: 13px; color: var(--muted); }
@@ -723,3 +723,27 @@ li.on .calm-name { color: var(--faint); text-decoration: line-through; text-deco
 
 .calm-note { display: block; font: 400 12px var(--calm-font, inherit); color: var(--faint); margin-top: 6px; }
 .calm-days span { padding: 10px 0; }
+
+.calm-more svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; display: block; }
+.calm-hours { padding-bottom: 4px; }
+.hrs-main { display: flex; align-items: center; justify-content: space-between; margin: 14px 0 6px; }
+.hrs-big { font: 600 34px var(--calm-font); letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.hrs-cap { font: 400 13px var(--calm-font); color: var(--faint); margin-top: 2px; }
+.hrs-btn { font: 600 16px var(--calm-font); color: #0a0b0d; background: var(--up); border: 0; border-radius: 999px; padding: 12px 26px; cursor: pointer; }
+.hrs-btn.stop { background: none; color: var(--text); box-shadow: inset 0 0 0 1.5px var(--line-strong); }
+.hrs-week { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; align-items: end; height: 70px; margin: 12px 0 8px; }
+.hrs-week > div { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 6px; height: 100%; }
+.hrs-week i { width: 100%; max-width: 26px; border-radius: 4px; background: color-mix(in srgb, var(--up) 35%, var(--line)); }
+.hrs-week .today i { background: var(--up); }
+.hrs-week span { font: 400 11px var(--calm-font); color: var(--faint); }
+.hrs-week .today span { color: var(--text); }
+
+/* The app is now just Today (habits + hours) and Gym */
+.spacenav [data-space=dash], .spacenav [data-space=tasks], .spacenav [data-space=profile] { display: none !important; }
+.spacenav { grid-template-columns: repeat(2, 1fr) !important; }
+@media (min-width: 900px) { .spacenav { width: 240px !important; } }
+
+body.calm .spacenav button, body.space-gym .spacenav button { font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, Arial, sans-serif; text-transform: none; letter-spacing: 0; font-size: 11.5px; }
+.spacenav button.active { color: var(--up) !important; }
+.spacenav button.active::before { background: var(--up) !important; }
+body.calm .toast { font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, Arial, sans-serif; letter-spacing: 0; }
