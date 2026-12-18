@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Physique Log</title>
-<meta name="theme-color" content="#0b0c11">
+<meta name="theme-color" content="#12100d">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -524,7 +524,7 @@ html.embed #cloudChip{display:none!important}
 .btn.kc.yes.on{background:var(--good);color:#0a0b0d;border-color:var(--good)}
 .btn.kc.no.on{border-color:var(--bad);color:var(--bad)}
 </style>
-<link rel="stylesheet" href="../ds.css?v=2">
+<link rel="stylesheet" href="../ds.css?v=4">
 </head>
 <body>
 <script>/* Inside the Orbit shell (Gym section): no own bottom nav, shared sign-in */
@@ -1605,7 +1605,7 @@ function weightSheet(date = today()) {
     el('button', { class: 'btn primary block', style: 'margin-top:16px', onclick: saveIt }, 'Save'), rm));
 }
 /* ---------- Essentials mode: weight, steps, cardio, calorie target (default) ---------- */
-const gymMode = () => S.meta.get('gymMode')?.v || 'simple';
+const gymMode = () => 'simple'; // training is logged in Hevy; this app keeps weight, steps, cardio and calories
 async function setGymMode(m) { await save('meta', { k: 'gymMode', v: m }); location.reload(); }
 function kcalSheet(date = today()) {
   let d = date;
@@ -1663,7 +1663,6 @@ function homeSimple(v) {
         el('div', { style: 'text-align:right' }, el('div', { class: 'lbl' }, 'Rate'), el('div', { class: 'small', style: 'margin-top:4px' }, isNum(ws.rate) ? `${signed(ws.rate * 7, 2)} kg/wk` : '—'))),
       el('div', { style: 'margin-top:10px' }, spark(ws.tr.filter(p => p.x > dn(t) - 45).map(p => ({ x: p.x, y: p.t })), '--c-weight')),
       el('div', { class: 'wt-pred' }, predText(ws, true)))));
-  v.append(el('button', { class: 'btn ghost block sm', style: 'margin-top:14px', onclick: () => setGymMode('full') }, 'Show training, sleep & photos too'));
 }
 function stepsSheet(date = today()) {
   const cur = num(S.days.get(date)?.steps), g = goals().steps;
@@ -1985,7 +1984,7 @@ VIEWS.daily = (v, opt = {}) => {
   const deb = debounce(save, 400), commit = () => { dirty = true; deb(); };
   const hidden = (k, val) => { const h = el('input', { type: 'hidden', value: val ?? '' }); h.dataset.k = k; return h; };
   const chipsFor = (k, opts, val) => { const h = hidden(k, val); return [chipPick(opts, val ?? '', nv => { h.value = nv; commit(); }, { toggle: true }), h]; };
-  for (const [secName, fields] of DAY_SECTIONS) {
+  for (const [secName, fields] of DAY_SECTIONS.filter(([n]) => n !== 'Training')) { // training lives in Hevy
     const fs = el('div', { class: 'fields' }), useMeals = secName === 'Nutrition' && mt && mt.items;
     for (const [k, label, type, extra, unit] of fields) {
       let ctl, wide = type === 't' || type === 'q' || type === 'yn' || type === 'tt';
@@ -2185,24 +2184,17 @@ VIEWS.progress = (v, sub) => {
     tile('Avg weight', fmt(R.weight, 1), 'kg', isNum(sl) ? `${signed(sl * 7, 2)} kg/week trend` : nd(R.weightN)),
     tile('Avg sleep', fmt(R.sleep, 1), 'h', nd(R.sleepN)),
     tile('Avg steps', fmt(R.steps), '', nd(R.stepsN)),
-    tile('Training', fmt(R.sessions), 'sessions', `${fmt(R.cardioSessions)} cardio · ${fmt(R.cardioMin)} min`)));
+    tile('Cardio', fmt(R.cardioSessions), 'sessions', `${fmt(R.cardioMin)} min`)));
   v.append(chartCard('Bodyweight', { xDomain: xd, unit: 'kg', height: 240, series: [{ name: 'Morning weight', color: '--text-3', points: pts(rows, 'weight'), dots: true, width: 1, alpha: .6, r: 2.5, digits: 1, unit: 'kg' }, { name: '7-day average', color: '--c-weight', points: rolling7(rows), digits: 2, unit: 'kg', width: 2.5, area: true }] }));
   v.append(dis('Activity', `Avg ${fmt(R.steps)} steps · ${fmt(R.cardioMin)} min cardio`, () => [
     chartCard('Daily steps', { xDomain: xd, zero: true, series: [{ name: 'Steps', color: '--c-steps', points: pts(rows, 'steps'), dots: rows.length < 60, maxGap: 3, area: true }] }),
     chartCard('Cardio duration', { xDomain: xd, zero: true, unit: 'min', series: [{ name: 'Cardio', color: '--c-cardio', points: pts(rows.filter(r => r.cardioMin > 0), 'cardioMin'), dots: true, unit: 'min' }] })]));
-  const exOpts = [...d.exSessions].filter(([, s]) => s.length).sort((a, b) => b[1].length - a[1].length);
-  v.append(dis('Training performance', `${fmt(R.sessions)} sessions in this period`, () => {
-    if (!ui.perfEx || !d.exSessions.has(ui.perfEx)) ui.perfEx = exOpts[0]?.[0] ?? null;
-    const perf = (d.exSessions.get(ui.perfEx) || []).filter(s => s.date >= from);
-    const perfSel = el('select', { onchange: e => { ui.perfEx = +e.target.value; render(); } }, exOpts.map(([id]) => el('option', { value: id, selected: id === ui.perfEx }, exName(id))));
-    return chartCard('Est. 1RM per session', { xDomain: xd, unit: 'kg', series: [{ name: 'Best est. 1RM', color: '--c-train', points: perf.filter(s => isNum(s.e1rm)).map(s => ({ x: dn(s.date), y: s.e1rm })), dots: true, digits: 1, unit: 'kg' }, { name: 'Top-set weight', color: '--s2', dash: true, points: perf.map(s => ({ x: dn(s.date), y: s.topWeight })), dots: true, digits: 1, unit: 'kg' }] }, exOpts.length ? perfSel : el('span', { class: 'xs faint' }, 'No sets logged'));
-  }, !!ui.perfOpen));
   v.append(dis('Recovery', `Avg ${fmt(R.sleep, 1)} h sleep · ${nd(R.sleepN)}`, () => el('div', {}, chartCard('Sleep', { xDomain: xd, zero: true, unit: 'h', series: [{ name: 'Sleep', color: '--c-sleep', points: pts(rows, 'sleep'), dots: rows.length < 60, digits: 1, unit: 'h', maxGap: 3 }] }), chartCard('Garmin sleep score', { xDomain: xd, unit: '', series: [{ name: 'Sleep score', color: '--good', points: pts(rows, 'sleepScore'), dots: rows.length < 60, digits: 0, unit: '', maxGap: 3 }] }))));
   const wk = d.weekly.filter(w => w.end >= from && isNum(w.weight));
   v.append(dis('Weekly average bodyweight', `${wk.length} weeks`, () => chartCard('Weekly average', { unit: 'kg', xLabel: x => `Week of ${fmtDate(fromDn(x))}`, series: [{ name: 'Weekly avg', color: '--c-weight', points: wk.map(w => ({ x: dn(w.start), y: w.weight })), dots: true, digits: 2, unit: 'kg' }] })));
   v.append(el('p', { class: 'xs faint', style: 'margin:4px 2px' }, 'Averages use only days with a recorded value; empty days (or a 0) are never counted as zero. Tap or drag across a chart to read exact values.'));
 };
-const CMP_METRICS = [['weight', 'Avg bodyweight', 'kg', 2, 0], ['steps', 'Avg steps', '', 0, 1], ['cardioMin', 'Total cardio', 'min', 0, 1], ['sessions', 'Training sessions', '', 0, 1], ['sleep', 'Avg sleep', 'h', 1, 1], ['days', 'Days with data', '', 0, 1]];
+const CMP_METRICS = [['weight', 'Avg bodyweight', 'kg', 2, 0], ['steps', 'Avg steps', '', 0, 1], ['cardioMin', 'Total cardio', 'min', 0, 1], ['sleep', 'Avg sleep', 'h', 1, 1], ['days', 'Days with data', '', 0, 1]];
 const NO_PCT = new Set(['sessions', 'days', 'sleep']);
 function compareTable(a, b, la, lb) {
   return tableEl(['Metric', { label: la, num: 1 }, { label: lb, num: 1 }, { label: 'Change', num: 1 }, { label: '%', num: 1 }],
@@ -2419,8 +2411,6 @@ VIEWS.more = (v, sub) => {
   v.append(el('div', { style: 'height:12px' }), Cloud.card());
   const storage = el('span');
   navigator.storage?.estimate?.().then(async e => { const p = await navigator.storage.persisted?.(); storage.textContent = `${(e.usage / 1048576).toFixed(1)} MB used · persistent storage ${p ? 'on' : 'off'}`; });
-  v.append(sec('Gym mode'), el('div', { class: 'list' },
-    li('target', gymMode() === 'full' ? 'Full: training, sleep & photos' : 'Essentials: weight, steps, cardio, calories', gymMode() === 'full' ? 'Tap to switch to essentials only' : 'Tap to also show training, sleep and photos', '', () => setGymMode(gymMode() === 'full' ? 'simple' : 'full'), { color: '--accent' })));
   v.append(sec('Data'), el('div', { class: 'list' },
     li('clip', 'Daily check-in', 'Every daily field: sleep, Garmin score, notes…', '', () => go('daily'), { color: '--c-sleep' }),
     li('folder', 'Backup & restore', lastB ? `Last backup ${new Date(lastB).toLocaleDateString()}` : 'ZIP with original photos, backup folder', '', () => go('more/backup'), { color: '--c-steps' }),

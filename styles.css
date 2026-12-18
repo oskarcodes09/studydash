@@ -729,7 +729,7 @@ li.on .calm-name { color: var(--faint); text-decoration: line-through; text-deco
 .hrs-main { display: flex; align-items: center; justify-content: space-between; margin: 14px 0 6px; }
 .hrs-big { font: 600 34px var(--calm-font); letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
 .hrs-cap { font: 400 13px var(--calm-font); color: var(--faint); margin-top: 2px; }
-.hrs-btn { font: 600 16px var(--calm-font); color: #fff; background: var(--ds-indigo-strong); border: 0; border-radius: 999px; padding: 12px 26px; cursor: pointer; }
+.hrs-btn { font: 600 16px var(--calm-font); color: var(--ds-accent-ink); background: var(--ds-accent-strong); border: 0; border-radius: 999px; padding: 12px 26px; cursor: pointer; }
 .hrs-btn.stop { background: none; color: var(--text); box-shadow: inset 0 0 0 1.5px var(--line-strong); }
 .hrs-week { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; align-items: end; height: 70px; margin: 12px 0 8px; }
 .hrs-week > div { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 6px; height: 100%; }
