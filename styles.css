@@ -742,3 +742,6 @@ li.on .calm-name { color: var(--faint); text-decoration: line-through; text-deco
 .spacenav { grid-template-columns: repeat(4, 1fr) !important; }
 @media (min-width: 900px) { .spacenav { width: 420px !important; } }
 
+
+/* Gym is a full-screen frame: the page behind must not scroll (iOS would move the fixed tab bar) */
+html:has(body.space-gym), body.space-gym { overflow: hidden; height: 100%; overscroll-behavior: none; }

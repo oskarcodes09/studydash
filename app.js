@@ -347,11 +347,14 @@
   let gymFrame = null;
   function satPx() { const p = $('#satProbe'); return p ? parseFloat(getComputedStyle(p).paddingTop) || 0 : 0; }
   function gymWin() { try { return gymFrame && gymFrame.contentWindow && gymFrame.contentWindow.PLShell ? gymFrame.contentWindow : null; } catch (e) { return null; } }
+  // The Gym frame can't read the iPhone's notch inset itself (env() is 0 inside an iframe), so the shell hands it over.
+  function syncGymInsets() { try { gymFrame && gymFrame.contentDocument && gymFrame.contentDocument.documentElement.style.setProperty('--sat', satPx() + 'px'); } catch (e) { } }
+  window.addEventListener('resize', syncGymInsets);
   function ensureGym() {
     if (gymFrame) return gymFrame;
     gymFrame = document.createElement('iframe');
     gymFrame.title = 'Gym'; gymFrame.src = 'physiquelog/?embed=1';
-    gymFrame.addEventListener('load', () => { try { gymFrame.contentDocument.documentElement.style.setProperty('--sat', satPx() + 'px'); } catch (e) { } });
+    gymFrame.addEventListener('load', syncGymInsets);
     $('#gymHost').appendChild(gymFrame);
     return gymFrame;
   }
@@ -381,7 +384,7 @@
     const sv = SUBTAB[ui.view] || ui.view;
     document.querySelectorAll('#subnav button').forEach(b => b.classList.toggle('active', b.dataset.view === sv));
     document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('active', b.dataset.space === ui.space));
-    if (ui.space === 'gym') { renderStatus(); return; }
+    if (ui.space === 'gym') { window.scrollTo(0, 0); syncGymInsets(); renderStatus(); return; } // the page behind is empty now: reset scroll so iOS doesn't shift the fixed bars
     const tb = $('.topbar'); if (tb) document.documentElement.style.setProperty('--tb-h', tb.offsetHeight + 'px');
     const gear = document.querySelector('.topbar [data-action=open-settings]'); if (gear) gear.style.visibility = ui.space === 'tasks' ? '' : 'hidden';
     const v = $('#view');
