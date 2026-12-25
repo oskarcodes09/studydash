@@ -346,3 +346,33 @@ button.c { cursor: pointer; }
 body.space-gym #toast.toast { bottom: calc(env(safe-area-inset-bottom, 0px) + 20px); }
 @media (prefers-reduced-motion: reduce) { .pop { animation: none; } }
 #quickBtn { background: var(--ds-accent-strong) !important; color: #fff !important; } /* Gym quick-log button: same green as Orbit's + */
+
+/* ===================== Today: hours ===================== */
+.hrs { padding: 18px 16px 14px; }
+.hrs .hrs-main { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0; }
+.hrs .hrs-cap { font-size: 13px; color: var(--ds-text-2); margin: 0; }
+.hrs .hrs-big { font: 600 40px var(--ds-font); letter-spacing: -.02em; font-variant-numeric: tabular-nums; margin-top: 2px; }
+.hrs-live { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--ds-good); margin-top: 2px; }
+.hrs-live .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ds-good); animation: ds-pulse 1.6s ease-in-out infinite; }
+.hrs .hrs-btn { border: 0; border-radius: 999px; padding: 12px 26px; font: 600 15px var(--ds-font); background: var(--ds-accent-strong); color: #fff; cursor: pointer; }
+.hrs .hrs-btn:hover { background: #2ea043; }
+.hrs .hrs-btn.stop { background: transparent; color: var(--ds-text); box-shadow: inset 0 0 0 1.5px var(--ds-border-strong); }
+.hrs-wk { display: flex; align-items: center; justify-content: space-between; margin: 18px -6px 6px; padding-top: 14px; border-top: 1px solid var(--ds-border); }
+.hrs-wk > div { text-align: center; } .hrs-wk b { display: block; font-size: 14px; font-weight: 600; } .hrs-wk span { font-size: 12.5px; color: var(--ds-text-2); font-variant-numeric: tabular-nums; }
+.hrs-bars { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; height: 150px; }
+.hrs-bars button { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 5px; border: 0; background: none; padding: 4px 0 0; border-radius: 8px; cursor: pointer; color: var(--ds-text-3); font: inherit; min-width: 0; }
+.hrs-bars button:hover:not(:disabled) { background: var(--ds-surface-2); }
+.hrs-bars button:disabled { cursor: default; opacity: .45; }
+.hrs-bars i { display: block; width: 62%; max-width: 30px; border-radius: 5px 5px 3px 3px; background: var(--ds-heat-2); flex: none; max-height: calc(100% - 38px); transition: height .3s var(--ds-ease); }
+.hrs-bars .today i { background: var(--ds-heat-4); }
+.hrs-bars em { font-style: normal; font-size: 10.5px; color: var(--ds-text-2); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.hrs-bars span { font-size: 12px; }
+.hrs-bars .today span { color: var(--ds-accent); font-weight: 600; }
+.hrs-hint { font-size: 12px; color: var(--ds-text-3); text-align: center; margin-top: 10px; }
+.hrs-dh { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 36px 14px 0; }
+.hrs-dh h2 { margin: 0; text-align: center; flex: 1; font-size: 18px !important; }
+.ds-time-btns.three { grid-template-columns: repeat(3, 1fr); }
+.ds-time .calm-link { border-top: 0; padding: 4px 0 0; color: var(--ds-accent); }
+.hrs-dur { font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.ds-list .ds-iconbtn { width: 36px; height: 36px; }
+.ds-time-btns.three button:first-child { color: var(--ds-text); }
