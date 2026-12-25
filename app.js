@@ -76,9 +76,12 @@
   };
   function empty(icon, title, text) { return `<div class="empty">${ICON[icon] || ''}<b>${esc(title)}</b>${esc(text || '')}</div>`; }
   let toastTimer;
-  function toast(msg) {
-    const el = $('#toast'); el.textContent = msg; el.classList.add('show');
-    clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('show'), 2600);
+  function toast(msg, undo) {
+    const el = $('#toast'); el.textContent = '';
+    const sp = document.createElement('span'); sp.textContent = msg; el.appendChild(sp);
+    if (undo) { const b = document.createElement('button'); b.type = 'button'; b.textContent = 'Undo'; b.onclick = () => { el.classList.remove('show'); undo(); toast('Undone'); }; el.appendChild(b); }
+    el.classList.add('show'); el.classList.toggle('has-undo', !!undo);
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('show'), undo ? 6000 : 2600);
   }
   function download(name, text, type) {
     const a = document.createElement('a');
@@ -520,7 +523,7 @@
         <div class="calm-ch"><span class="calm-ico">${ico}</span><h2>${name}</h2><span class="calm-n">${items.length ? (all ? 'Done' : `${done} of ${items.length}`) : ''}</span></div>
         ${items.length ? `<div class="calm-bar"><span style="width:${items.length ? done / items.length * 100 : 0}%"></span></div>` : ''}
         <ul class="calm-list">${items.map(x => { const on = !!C.habitLog(state, x.id, k); return `<li class="${on ? 'on' : ''}">
-          <button class="calm-check" data-action="calm-toggle" data-id="${esc(x.id)}" aria-label="${on ? 'Undo' : 'Done'}: ${esc(x.name)}"><svg viewBox="0 0 24 24"><path d="m6 12.5 4 4 8-9"/></svg></button>
+          <button class="calm-check${popCls(x.id + '|' + k)}" data-action="calm-toggle" data-id="${esc(x.id)}" aria-label="${on ? 'Undo' : 'Done'}: ${esc(x.name)}"><svg viewBox="0 0 24 24"><path d="m6 12.5 4 4 8-9"/></svg></button>
           <button class="calm-name" data-action="habit-detail" data-id="${esc(x.id)}">${esc(x.name)}</button></li>`; }).join('')}</ul>
         <form class="calm-add" data-form="calm-add" data-r="${r}"><input type="text" name="name" maxlength="60" placeholder="${r === 'gym' ? '+ Add a habit' : '+ Add to ' + name.toLowerCase()}" autocomplete="off" enterkeyhint="done"></form>
         ${st >= 2 ? `<div class="calm-streak">${st} days in a row</div>` : ''}
@@ -565,7 +568,7 @@
       <div class="ds-field"><span class="lab">Days</span><div class="ds-seg">${[[1, 'M'], [2, 'T'], [3, 'W'], [4, 'T'], [5, 'F'], [6, 'S'], [0, 'S']].map(([dw, l]) => `<label><input type="checkbox" name="days" value="${dw}" ${allDays || (x.days || []).includes(dw) ? 'checked' : ''}><span>${l}</span></label>`).join('')}</div><span class="ds-note">It only shows up on these days.</span></div>
       <div class="ds-field"><span class="lab">When</span><div class="ds-seg">${ROUTINES.map(([r, n]) => `<label><input type="checkbox" name="routines" value="${r}" ${rs.includes(r) ? 'checked' : ''}><span>${n}</span></label>`).join('')}</div><span class="ds-note">Nothing picked = Anytime. Pick more than one and a tick counts everywhere.</span></div>
       <button class="btn primary block" type="submit">${x ? 'Save' : 'Add habit'}</button>
-      ${x ? `<button class="btn ghost danger block" type="button" style="margin-top:8px" data-action="calm-delete" data-id="${esc(id)}">Delete habit</button>` : ''}</form>`);
+      ${x ? `<div class="ds-two" style="margin-top:8px"><button class="btn ghost" type="button" data-action="hb-archive" data-id="${esc(id)}">${x.status === 'archived' ? 'Restore' : 'Archive'}</button><button class="btn ghost danger" type="button" data-action="calm-delete" data-id="${esc(id)}">Delete</button></div>` : ''}</form>`);
   }
 
 
@@ -577,17 +580,17 @@
     if (state.timer && state.timer.taskRef === ref && state.timer.startedAt >= from && state.timer.startedAt < to) ms += T() - state.timer.startedAt;
     return ms;
   }
-  function timeBlock(ref) {
-    const d0 = C.startOfDay(T()), wk = C.addDays(d0, -((new Date(d0).getDay() + 6) % 7)), running = state.timer && state.timer.taskRef === ref;
-    const today = refMs(ref, d0, C.addDays(d0, 1)), week = refMs(ref, wk, C.addDays(wk, 7)), all = refMs(ref, 0, 9e15);
-    const b = (m, l) => `<button type="button" data-action="time-add" data-ref="${esc(ref)}" data-m="${m}">${l}</button>`;
-    return `<div class="ds-time" data-ref="${esc(ref)}">
-      <div class="ds-time-top"><div><span class="lab">Time today</span><b>${running ? `<span class="js-timer-ref" data-ref="${esc(ref)}">${hmS(today)}</span>` : hmS(today)}</b></div>
-        ${running ? `<button type="button" class="ds-time-go stop" data-action="timer-stop">Stop</button>` : `<button type="button" class="ds-time-go" data-action="time-timer" data-ref="${esc(ref)}" ${state.timer ? 'disabled title="Another timer is running"' : ''}>Start timer</button>`}</div>
+  function timeBlock(ref, dayT) {
+    const d0 = C.startOfDay(dayT || T()), isToday = d0 === C.startOfDay(T()), wk = C.addDays(d0, -((new Date(d0).getDay() + 6) % 7)), running = isToday && state.timer && state.timer.taskRef === ref;
+    const day = refMs(ref, d0, C.addDays(d0, 1)), week = refMs(ref, wk, C.addDays(wk, 7)), all = refMs(ref, 0, 9e15);
+    const b = (m, l) => `<button type="button" data-action="time-add" data-ref="${esc(ref)}" data-m="${m}" data-d="${d0}">${l}</button>`;
+    return `<div class="ds-time" data-ref="${esc(ref)}" data-d="${d0}">
+      <div class="ds-time-top"><div><span class="lab">${isToday ? 'Time today' : 'Time that day'}</span><b>${running ? `<span class="js-timer-ref" data-ref="${esc(ref)}">${hmS(day)}</span>` : hmS(day)}</b></div>
+        ${!isToday ? '' : running ? `<button type="button" class="ds-time-go stop" data-action="timer-stop">Stop</button>` : `<button type="button" class="ds-time-go" data-action="time-timer" data-ref="${esc(ref)}" ${state.timer ? 'disabled title="Another timer is running"' : ''}>Start timer</button>`}</div>
       <div class="ds-time-btns">${b(-15, '−15m')}${b(15, '+15m')}${b(30, '+30m')}${b(60, '+1h')}</div>
-      <span class="ds-note">This week ${hmS(week)} · total ${hmS(all)}</span></div>`;
+      <span class="ds-note">${isToday ? 'This week' : 'That week'} ${hmS(week)} · total ${hmS(all)}</span></div>`;
   }
-  function refreshTimeBlocks() { document.querySelectorAll('.sheet .ds-time[data-ref]').forEach(e => { e.outerHTML = timeBlock(e.dataset.ref); }); }
+  function refreshTimeBlocks() { document.querySelectorAll('.sheet .ds-time[data-ref]').forEach(e => { e.outerHTML = timeBlock(e.dataset.ref, +e.dataset.d || null); }); }
 
   /* ===== Tasks: quick add, open vs done, optional deadline + priority ===== */
   const PRI = ['', 'Low', 'Medium', 'High'];
@@ -633,58 +636,214 @@
       ${t ? `<button class="btn ghost danger block" type="button" style="margin-top:8px" data-action="delete-task" data-id="${esc(id)}">Delete task</button>` : ''}</form>`);
   }
 
-  /* ===== Habits: GitHub-style consistency heatmap first, then the habits ===== */
+  /* ===== Habits: day / week / month, GitHub contribution graph, stats ===== */
   const WEEKS = 53;
+  const hp = () => (ui.hp = ui.hp || { mode: 'day', t: C.startOfDay(T()) });
+  const activeHabits = () => C.liveHabits(state).filter(h => h.status === 'active').sort((a, b) => (a.order ?? a.createdAt ?? 0) - (b.order ?? b.createdAt ?? 0));
+  const archivedHabits = () => C.liveHabits(state, { all: true }).filter(h => h.status === 'archived').sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+  const dLabel = (t, o) => new Date(t).toLocaleDateString('en-GB', o);
+  const fmtDay = t => dLabel(t, { weekday: 'short', day: 'numeric', month: 'short' });
+  const pctS = p => p == null ? '—' : Math.round(p * 100) + '%';
+  /** Puts a "done" mark for habit x on day k (on = true/false). Back-dating moves the start date so the history counts. */
+  function setLog(x, k, on) {
+    const key = x.id + '|' + k, cur = C.habitLog(state, x.id, k);
+    if (!!cur === on) return;
+    putRec('habitLogs', on ? { key, habitId: x.id, date: k, tiny: false, at: T(), deleted: false } : Object.assign({}, state.habitLogs[key], { key, deleted: true }));
+    if (on && x.startDate && k < x.startDate) putRec('habits', Object.assign({}, state.habits[x.id], { startDate: k }));
+  }
+  /* Undo: remember the records a change touches, put them back on "Undo". */
+  const UNDO_COLLS = ['habits', 'habitLogs', 'sessions', 'tasks'];
+  function commitUndo(label, fn) {
+    const before = {}; for (const c of UNDO_COLLS) before[c] = Object.assign({}, state[c]);
+    commit(fn);
+    toast(label, () => commit(() => {
+      for (const c of UNDO_COLLS) {
+        const now = state[c];
+        for (const k of new Set([...Object.keys(before[c]), ...Object.keys(now)])) {
+          const a = before[c][k], b = now[k];
+          if (a === b) continue;
+          if (!a) putRec(c, Object.assign({}, b, { deleted: true }));
+          else putRec(c, Object.assign({}, a));
+        }
+      }
+    }));
+  }
+  /** Completion feedback: the check that was just ticked pops once (CSS animation on render). */
+  function popMark(key) { ui.pop = key; clearTimeout(popMark.t); popMark.t = setTimeout(() => { ui.pop = null; }, 700); if (navigator.vibrate) navigator.vibrate(8); }
+  const popCls = key => ui.pop === key ? ' pop' : '';
+  function toggleLog(x, k) {
+    if (!x || k > todayKey()) return;
+    const on = !C.habitLog(state, x.id, k);
+    if (on) popMark(x.id + '|' + k);
+    if (k === todayKey()) commit(() => setLog(x, k, on));
+    else commitUndo(`${x.name}: ${on ? 'done' : 'not done'} on ${fmtDay(C.fromDayKey(k))}`, () => setLog(x, k, on));
+  }
+
   function dsHeatmap(habits, opts) {
     opts = opts || {};
-    const cols = C.habitHeatmap(state, habits, T(), WEEKS, 1), todayK = todayKey(), one = habits.length === 1 ? habits[0] : null;
+    const cols = C.habitHeatmap(state, habits, T(), WEEKS, 1), todayK = todayKey(), one = habits.length === 1 ? habits[0] : null, sel = opts.sel;
     let months = '', last = -1;
-    cols.forEach(col => { const m = new Date(col[0].t).getMonth(); months += `<span>${m !== last && new Date(col[0].t).getDate() <= 7 ? new Date(col[0].t).toLocaleDateString('en-GB', { month: 'short' }) : ''}</span>`; if (new Date(col[0].t).getDate() <= 7) last = m; });
+    cols.forEach(col => { const m = new Date(col[0].t).getMonth(); months += `<span>${m !== last && new Date(col[0].t).getDate() <= 7 ? dLabel(col[0].t, { month: 'short' }) : ''}</span>`; if (new Date(col[0].t).getDate() <= 7) last = m; });
     const cell = x => {
       if (x.future) return '<i class="c fut"></i>';
-      const lvl = one ? (x.ids.length ? 4 : 0) : x.level, cls = `c l${lvl}${x.k === todayK ? ' now' : ''}${one && x.t < C.habitStartDay(one) && !x.ids.length ? ' pre' : ''}`;
-      const title = `${new Date(x.t).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })}: ${one ? (x.ids.length ? 'done' : 'not done') : `${x.done}/${x.of} done`}`;
-      return opts.editable ? `<button class="${cls}" data-action="heat-cell" data-id="${esc(one.id)}" data-k="${x.k}" title="${esc(title)}" aria-label="${esc(title)}"></button>` : `<i class="${cls}" title="${esc(title)}"></i>`;
+      const lvl = one ? (x.ids.length ? 4 : 0) : x.level, cls = `c l${lvl}${x.k === todayK ? ' now' : ''}${x.k === sel ? ' sel' : ''}${one && x.t < C.habitStartDay(one) && !x.ids.length ? ' pre' : ''}`;
+      const title = `${fmtDay(x.t)}: ${one ? (x.ids.length ? 'done' : 'not done') : x.of ? `${x.done} of ${x.of} done` : 'nothing scheduled'}`;
+      return `<button class="${cls}" data-action="${opts.action}" ${one ? `data-id="${esc(one.id)}"` : ''} data-k="${x.k}" title="${esc(title)}" aria-label="${esc(title)}"></button>`;
     };
     return `<div class="ds-heat ${opts.big ? 'big' : ''}" data-scroll-end><div class="ds-heat-in"><span></span><div class="months">${months}</div>
       <div class="wd"><span></span><span>Mon</span><span></span><span>Wed</span><span></span><span>Fri</span><span></span></div>
       <div class="grid">${cols.map(col => col.map(cell).join('')).join('')}</div></div></div>
-      <div class="ds-legend">Less <i></i><i class="l1"></i><i class="l2"></i><i class="l3"></i><i class="l4"></i> More</div>`;
+      <div class="ds-legend"><span class="grow">${opts.hint || ''}</span>Less <i></i><i class="l1"></i><i class="l2"></i><i class="l3"></i><i class="l4"></i> More</div>`;
   }
-  /** Share of scheduled habit-days done over the last n days. Today only counts what is already done, so it never drags the number down before evening. */
-  function consistency(habits, n) {
+  /** Share of scheduled habit-days done between from and to (inclusive). Today only counts what is already done, so it never drags the number down before evening. */
+  function rate(habits, from, to) {
     let done = 0, of = 0; const today = C.startOfDay(T());
-    for (let i = 0; i < n; i++) { const t = C.addDays(today, -i), x = C.habitDay(state, habits, t); done += x.done; of += i === 0 ? x.done : x.of; }
-    return of ? done / of : null;
+    for (let t = C.startOfDay(from); t <= Math.min(to, today); t = C.addDays(t, 1)) { const x = C.habitDay(state, habits, t); done += x.done; of += t === today ? x.done : x.of; }
+    return { done, of, p: of ? done / of : null };
   }
-  const pctS = p => p == null ? '—' : Math.round(p * 100) + '%';
+  /** For several habits: days in a row where everything scheduled was done. Days with nothing scheduled are neutral; an unfinished today doesn't break the run. */
+  function perfectStreaks(habits) {
+    const today = C.startOfDay(T()); let first = today;
+    for (const h of habits) first = Math.min(first, C.habitStartDay(h));
+    let run = 0, max = 0;
+    for (let t = first; t <= today; t = C.addDays(t, 1)) {
+      const x = C.habitDay(state, habits, t); if (!x.of) continue;
+      if (x.done >= x.of) { run++; max = Math.max(max, run); } else if (t < today) run = 0;
+    }
+    return { current: run, max };
+  }
+  const consistency = (habits, n) => rate(habits, C.addDays(C.startOfDay(T()), -(n - 1)), T()).p;
+
+  /* period navigation */
+  function hpLabel() {
+    const { mode, t } = hp(), today = C.startOfDay(T());
+    if (mode === 'day') { const d = Math.round((t - today) / C.DAY); return d === 0 ? 'Today' : d === -1 ? 'Yesterday' : d === 1 ? 'Tomorrow' : dLabel(t, { weekday: 'long', day: 'numeric', month: 'short' }); }
+    if (mode === 'week') { const w = C.startOfWeek(t, 1), e = C.addDays(w, 6); return w === C.startOfWeek(today, 1) ? 'This week' : `${dLabel(w, { day: 'numeric', month: 'short' })} – ${dLabel(e, { day: 'numeric', month: 'short' })}`; }
+    return dLabel(t, { month: 'long', year: 'numeric' });
+  }
+  const hpIsNow = () => { const { mode, t } = hp(), n = T(); return mode === 'day' ? t === C.startOfDay(n) : mode === 'week' ? C.startOfWeek(t, 1) === C.startOfWeek(n, 1) : C.startOfMonth(t) === C.startOfMonth(n); };
+  function hpMove(dir) {
+    const p = hp();
+    if (dir === 0) p.t = C.startOfDay(T());
+    else if (p.mode === 'day') p.t = C.addDays(p.t, dir);
+    else if (p.mode === 'week') p.t = C.addDays(C.startOfWeek(p.t, 1), 7 * dir);
+    else { const d = new Date(C.startOfMonth(p.t)); d.setMonth(d.getMonth() + dir); p.t = d.getTime(); }
+  }
+  const I_L = '<svg viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></svg>', I_R = '<svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg>';
+  const I_LIST = '<svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h10"/></svg>';
+
+  function hbDay(hs) {
+    const t = hp().t, k = C.dayKey(t), fut = k > todayKey();
+    const due = hs.filter(h => C.habitExpected(h, t) || C.habitLog(state, h.id, k)), other = hs.filter(h => !due.includes(h));
+    const done = due.filter(h => C.habitLog(state, h.id, k)).length, all = due.length && done === due.length;
+    const row = x => { const on = !!C.habitLog(state, x.id, k), ms = refMs('habit:' + x.id, t, C.addDays(t, 1));
+      return `<li class="ds-row ${on ? 'on' : ''}"><button class="ds-check${popCls(x.id + '|' + k)}" data-action="hb-toggle" data-id="${esc(x.id)}" data-k="${k}" ${fut ? 'disabled' : ''} aria-label="${on ? 'Mark not done' : 'Mark done'}: ${esc(x.name)}">${I_TICK}</button>
+        <button class="ds-main" data-action="habit-detail" data-id="${esc(x.id)}"><span class="ds-title">${esc(x.name)}</span>${ms >= 60000 ? `<span class="ds-meta"><span>${hmS(ms)}</span></span>` : ''}</button>
+        <span class="ds-strip" aria-hidden="true">${C.habitRecent(state, x, t, 7).map(d => `<i class="${d.s === 'done' || d.s === 'tiny' ? 'l4' : ''}"></i>`).join('')}</span></li>`; };
+    let h = `<div class="hb-sum ${all ? 'all' : ''}"><div><b>${fut ? 'Upcoming' : all ? 'All done' : `${done} of ${due.length} done`}</b><span>${fut ? 'You can tick this day once it arrives' : due.length ? pctS(done / due.length) : 'Nothing scheduled'}</span></div>
+      <div class="hb-prog"><span style="width:${due.length ? done / due.length * 100 : 0}%"></span></div></div>`;
+    h += due.length ? `<ul class="ds-list">${due.map(row).join('')}</ul>` : '';
+    if (other.length) h += `<div class="hb-sub">Not scheduled this day</div><ul class="ds-list dim">${other.map(row).join('')}</ul>`;
+    return h;
+  }
+  function hbWeek(hs) {
+    const w = C.startOfWeek(hp().t, 1), days = Array.from({ length: 7 }, (_, i) => C.addDays(w, i)), tk = todayKey();
+    let h = `<div class="hb-wk"><table><colgroup><col class="nm">${'<col>'.repeat(7)}<col class="dn"></colgroup><thead><tr><th></th>${days.map(d => `<th class="${C.dayKey(d) === tk ? 'today' : ''}"><button data-action="hb-goto" data-mode="day" data-t="${d}">${'MTWTFSS'[(new Date(d).getDay() + 6) % 7]}<small>${new Date(d).getDate()}</small></button></th>`).join('')}<th class="n">Done</th></tr></thead><tbody>`;
+    for (const x of hs) {
+      let n = 0, of = 0;
+      h += `<tr><th><button data-action="habit-detail" data-id="${esc(x.id)}">${esc(x.name)}</button></th>${days.map(d => {
+        const k = C.dayKey(d), on = !!C.habitLog(state, x.id, k), exp = C.habitExpected(x, d), fut = k > tk;
+        if (on) n++; if (on || (exp && k < tk)) of++;
+        return `<td><button class="hb-cell ${on ? 'on' : ''} ${exp ? '' : 'off'}${popCls(x.id + '|' + k)}" data-action="hb-toggle" data-id="${esc(x.id)}" data-k="${k}" ${fut ? 'disabled' : ''} aria-label="${esc(x.name)} ${esc(fmtDay(d))}: ${on ? 'done' : 'not done'}">${I_TICK}</button></td>`;
+      }).join('')}<td class="n">${n}${of ? `/${of}` : ''}</td></tr>`;
+    }
+    const tot = days.map(d => C.dayKey(d) > tk ? null : C.habitDay(state, hs, d));
+    h += `</tbody><tfoot><tr><th>Day</th>${tot.map(x => `<td>${x && x.of ? pctS(x.done / x.of) : ''}</td>`).join('')}<td class="n">${pctS(rate(hs, w, C.addDays(w, 6)).p)}</td></tr></tfoot></table></div>`;
+    return h;
+  }
+  function hbMonth(hs) {
+    const m0 = C.startOfMonth(hp().t), nd = new Date(new Date(m0).getFullYear(), new Date(m0).getMonth() + 1, 0).getDate(), lead = (new Date(m0).getDay() + 6) % 7, tk = todayKey();
+    let h = `<div class="hb-cal"><div class="hb-cal-h">${['M', 'T', 'W', 'T', 'F', 'S', 'S'].map(x => `<span>${x}</span>`).join('')}</div><div class="hb-cal-g">${'<span></span>'.repeat(lead)}`;
+    for (let i = 0; i < nd; i++) {
+      const d = C.addDays(m0, i), k = C.dayKey(d), fut = k > tk, x = fut ? null : C.habitDay(state, hs, d);
+      h += `<button class="hb-day l${x ? C.heatLevel(x.done, x.of) : 0} ${k === tk ? 'today' : ''} ${fut ? 'fut' : ''}" data-action="hb-goto" data-mode="day" data-t="${d}" title="${esc(fmtDay(d))}${x ? `: ${x.done} of ${x.of} done` : ''}"><span>${i + 1}</span>${x && x.of ? `<small>${x.done}/${x.of}</small>` : ''}</button>`;
+    }
+    h += '</div></div>';
+    const end = C.addDays(m0, nd - 1);
+    h += `<ul class="ds-list hb-mlist">${hs.map(x => { const r = rate([x], m0, end); return `<li class="ds-row"><button class="ds-main" data-action="habit-detail" data-id="${esc(x.id)}"><span class="ds-title">${esc(x.name)}</span></button>
+      <span class="hb-mbar"><span style="width:${(r.p || 0) * 100}%"></span></span><span class="ds-pct">${r.of ? `${r.done}/${r.of}` : '—'}</span></li>`; }).join('')}</ul>`;
+    const tr = rate(hs, m0, end);
+    return `<div class="hb-sum"><div><b>${pctS(tr.p)}</b><span>${tr.done} of ${tr.of} scheduled check-ins done</span></div></div>` + h;
+  }
+  /* weekly completion chart for the last 12 weeks; tap a bar to read it, tap "Open" to jump to that week */
+  function hbChart(hs) {
+    const w0 = C.startOfWeek(T(), 1), weeks = Array.from({ length: 12 }, (_, i) => C.addDays(w0, -7 * (11 - i)));
+    const vals = weeks.map(w => rate(hs, w, C.addDays(w, 6))), sel = ui.hBar == null ? 11 : ui.hBar, v = vals[sel];
+    return `<div class="hb-chart">${vals.map((x, i) => `<button class="${i === sel ? 'sel' : ''}" data-action="hb-bar" data-i="${i}" aria-label="Week of ${esc(dLabel(weeks[i], { day: 'numeric', month: 'short' }))}: ${pctS(x.p)}"><i style="height:${x.p == null ? 2 : Math.max(3, Math.round(x.p * 100))}%"></i></button>`).join('')}</div>
+      <div class="hb-chart-x"><span>${esc(dLabel(weeks[0], { day: 'numeric', month: 'short' }))}</span><span>This week</span></div>
+      <div class="hb-read"><span><b>${pctS(v.p)}</b> · week of ${esc(dLabel(weeks[sel], { day: 'numeric', month: 'short' }))} · ${v.done} of ${v.of} done</span><button class="btn sm ghost" data-action="hb-goto" data-mode="week" data-t="${weeks[sel]}">Open week</button></div>`;
+  }
   VIEWS.heat = function () {
-    const hs = C.liveHabits(state).filter(h => h.status === 'active').sort((a, b) => (a.order ?? a.createdAt ?? 0) - (b.order ?? b.createdAt ?? 0)), k = todayKey(), now = T();
-    const due = hs.filter(h => dueOn(h, now)), doneToday = due.filter(h => C.habitLog(state, h.id, k)).length;
-    let h = `<div class="ds-page">${pageHead(hs.length ? `${doneToday} of ${due.length} done today` : 'Build consistency', 'Habits', `<button class="ds-iconbtn solid" data-action="habit-new" aria-label="New habit">${I_PLUS}</button>`)}${timerStrip()}`;
-    h += `<section class="ds-card" style="padding:16px">${dsHeatmap(hs, { big: true })}
-      <div class="ds-stats"><div><span>Today</span><b>${due.length ? `${doneToday}/${due.length}` : '—'}</b></div><div><span>This week</span><b>${pctS(consistency(hs, 7))}</b></div><div><span>This month</span><b>${pctS(consistency(hs, 30))}</b></div></div></section>`;
-    if (!hs.length) return h + `<div class="ds-card" style="padding:22px 18px;margin-top:14px;color:var(--ds-text-2);font-size:14px">Add a habit with + and tick it each day. Every square above fills in as you go.</div></div>`;
-    h += `<div class="ds-section">Your habits <span class="n">${hs.length}</span></div><div class="ds-card" style="padding:0 16px"><ul class="ds-list">${hs.map(x => {
-      const on = !!C.habitLog(state, x.id, k), isDue = dueOn(x, now), r = C.habitRecent(state, x, now, 10), c = consistency([x], 30);
-      return `<li class="ds-row ${on ? 'on' : ''}">${isDue || on ? `<button class="ds-check" data-action="calm-toggle" data-id="${esc(x.id)}" aria-label="${on ? 'Undo' : 'Done'}: ${esc(x.name)}">${I_TICK}</button>` : '<span style="width:26px;flex:none"></span>'}
-        <button class="ds-main" data-action="habit-detail" data-id="${esc(x.id)}"><span class="ds-title">${esc(x.name)}</span></button>
-        <span class="ds-strip" aria-hidden="true">${r.map(d => `<i class="${d.s === 'done' ? 'l4' : d.s === 'tiny' ? 'l2' : ''}"></i>`).join('')}</span><span class="ds-pct">${pctS(c)}</span></li>`;
-    }).join('')}</ul></div>`;
+    const hs = activeHabits(), p = hp(), f = ui.hFilter && state.habits[ui.hFilter] && !state.habits[ui.hFilter].deleted ? [state.habits[ui.hFilter]] : hs;
+    const tk = todayKey(), due = hs.filter(h => C.habitExpected(h, T()) || C.habitLog(state, h.id, tk)), doneToday = due.filter(h => C.habitLog(state, h.id, tk)).length;
+    let h = `<div class="ds-page hb">${pageHead(hs.length ? `${doneToday} of ${due.length} done today` : 'Build consistency', 'Habits',
+      `<div class="ds-headbtns">${hs.length || archivedHabits().length ? `<button class="ds-iconbtn" data-action="hb-manage" aria-label="Manage habits">${I_LIST}</button>` : ''}<button class="ds-iconbtn solid" data-action="habit-new" aria-label="New habit">${I_PLUS}</button></div>`)}${timerStrip()}`;
+    if (!hs.length) return h + `<section class="ds-card hb-empty"><b>No habits yet</b><p>Add one with + — for example Mathematics, Financial theory, Programming, Backtesting, Paper trading, School or Roblox dev. Tick it each day and the graph fills in.</p><button class="btn primary" data-action="habit-new">New habit</button></section></div>`;
+    h += `<section class="ds-card hb-period">
+      <div class="hb-bar"><div class="hb-tabs" role="tablist">${[['day', 'Day'], ['week', 'Week'], ['month', 'Month']].map(([m, l]) => `<button role="tab" aria-selected="${p.mode === m}" class="${p.mode === m ? 'on' : ''}" data-action="hb-mode" data-mode="${m}">${l}</button>`).join('')}</div>
+        <div class="hb-nav"><button class="ds-iconbtn" data-action="hb-nav" data-dir="-1" aria-label="Previous">${I_L}</button><span class="hb-lab">${esc(hpLabel())}</span><button class="ds-iconbtn" data-action="hb-nav" data-dir="1" aria-label="Next">${I_R}</button></div>
+        ${hpIsNow() ? '' : `<button class="btn sm ghost hb-today" data-action="hb-nav" data-dir="0">Today</button>`}</div>
+      ${p.mode === 'day' ? hbDay(hs) : p.mode === 'week' ? hbWeek(hs) : hbMonth(hs)}</section>`;
+    const one = f.length === 1, st = C.habitStreaks(state, f, T()), ps = one ? st : perfectStreaks(f), yr = rate(f, C.addDays(C.startOfDay(T()), -364), T());
+    h += `<div class="ds-section">Insights</div><div class="hb-filter" role="radiogroup" aria-label="Show insights for">${[[null, 'All habits'], ...hs.map(x => [x.id, x.name])].map(([id, n]) => `<button class="${(ui.hFilter || null) === id || (!id && f === hs) ? 'on' : ''}" data-action="hb-filter" data-id="${esc(id || '')}" role="radio" aria-checked="${(ui.hFilter || null) === id}">${esc(n)}</button>`).join('')}</div>
+      <section class="ds-card hb-card"><div class="hb-ct"><b>${yr.done} check-ins in the last year</b></div>${dsHeatmap(f, { big: true, action: 'hb-goday', hint: 'Tap a day to open it' })}</section>
+      <section class="ds-card hb-card"><div class="ds-stats four"><div title="${one ? 'Days in a row done' : 'Days in a row with every scheduled habit done'}"><span>${one ? 'Streak' : 'Perfect days'}</span><b>${ps.current}d</b></div><div><span>Best run</span><b>${ps.max}d</b></div><div><span>Last 30 days</span><b>${pctS(consistency(f, 30))}</b></div><div><span>Check-ins</span><b>${st.total}</b></div></div>
+        <div class="hb-ct" style="margin-top:18px"><b>Weekly completion</b><span>last 12 weeks</span></div>${hbChart(f)}</section>`;
     return h + '</div>';
   };
+
+  /* habit detail: today's time, the habit's own graph, a day panel to correct any past day (done + time) */
   function openHabitDetail(id) {
+    ui.hSel = null;
     openSheet(() => {
-      const x = state.habits[id]; if (!x || x.deleted) return null;
-      const st = C.habitStreaks(state, [x], T());
-      return `<h2>${esc(x.name)}</h2>${x.desc ? `<p class="ds-desc">${esc(x.desc)}</p>` : ''}
-        ${timeBlock('habit:' + x.id)}
-        <div class="ds-note" style="margin:16px 0 10px">Tap a square to mark that day done or not done.</div>
-        ${dsHeatmap([x], { editable: true })}
-        <div class="ds-stats"><div><span>Streak</span><b>${st.current}d</b></div><div><span>Last 30 days</span><b>${pctS(consistency([x], 30))}</b></div><div><span>Total</span><b>${st.total}</b></div></div>
-        <button class="btn block" style="margin-top:16px" data-action="habit-sheet" data-id="${esc(id)}">Edit habit</button>`;
+      const x0 = state.habits[id]; if (!x0 || x0.deleted) return null;
+      const x = x0.status === 'archived' ? Object.assign({}, x0, { status: 'active' }) : x0; // archived: stats as they were, not "nothing expected"
+      const st = C.habitStreaks(state, [x], T()), sk = ui.hSel && ui.hSel.id === id ? ui.hSel.k : null;
+      let panel = '';
+      if (sk) {
+        const t = C.fromDayKey(sk), on = !!C.habitLog(state, x.id, sk);
+        panel = `<div class="hb-dp"><div class="hb-dp-h"><b>${esc(dLabel(t, { weekday: 'long', day: 'numeric', month: 'long' }))}</b><button class="ds-iconbtn" data-action="hb-sel" data-id="${esc(id)}" data-k="" aria-label="Close day">✕</button></div>
+          <button class="hb-dp-done ${on ? 'on' : ''}${popCls(x.id + '|' + sk)}" data-action="hb-toggle" data-id="${esc(id)}" data-k="${sk}"><span class="ds-check ${on ? 'on' : ''}">${I_TICK}</span>${on ? 'Done — tap to undo' : 'Not done — tap to mark done'}</button>
+          ${timeBlock('habit:' + x.id, t)}</div>`;
+      }
+      return `<h2>${esc(x.name)}${x0.status === 'archived' ? ' <span class="hb-tag">Archived</span>' : ''}</h2>${x.desc ? `<p class="ds-desc">${esc(x.desc)}</p>` : ''}
+        ${sk === todayKey() ? '' : timeBlock('habit:' + x.id)}
+        <div class="ds-stats four" style="margin:0 0 16px"><div><span>Streak</span><b>${st.current}d</b></div><div><span>Best</span><b>${st.max}d</b></div><div><span>30 days</span><b>${pctS(consistency([x], 30))}</b></div><div><span>Total</span><b>${st.total}</b></div></div>
+        ${dsHeatmap([x], { action: 'hb-sel', sel: sk, hint: sk ? '' : 'Tap a day to edit it' })}
+        ${panel}
+        <div class="ds-two" style="margin-top:16px"><button class="btn" data-action="habit-sheet" data-id="${esc(id)}">Edit</button>
+          <button class="btn ghost" data-action="hb-archive" data-id="${esc(id)}">${x0.status === 'archived' ? 'Restore' : 'Archive'}</button></div>`;
     });
     requestAnimationFrame(() => document.querySelectorAll('.sheet [data-scroll-end]').forEach(e => { e.scrollLeft = e.scrollWidth; }));
+  }
+  /* manage: reorder, edit, archive / restore, delete */
+  function openHabitManage() {
+    openSheet(() => {
+      const hs = activeHabits(), ar = archivedHabits();
+      return `<h2>Manage habits</h2><p class="ds-note" style="margin:-6px 0 14px">The order here is the order everywhere.</p>
+        ${hs.length ? `<ul class="ds-list hb-man">${hs.map((x, i) => `<li class="ds-row"><button class="ds-main" data-action="habit-sheet" data-id="${esc(x.id)}"><span class="ds-title">${esc(x.name)}</span><span class="ds-meta"><span>${esc(schedText(x))}</span></span></button>
+          <button class="ds-iconbtn" data-action="hb-move" data-id="${esc(x.id)}" data-dir="-1" ${i ? '' : 'disabled'} aria-label="Move ${esc(x.name)} up"><svg viewBox="0 0 24 24"><path d="m6 15 6-6 6 6"/></svg></button>
+          <button class="ds-iconbtn" data-action="hb-move" data-id="${esc(x.id)}" data-dir="1" ${i < hs.length - 1 ? '' : 'disabled'} aria-label="Move ${esc(x.name)} down"><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
+          <button class="btn sm ghost" data-action="hb-archive" data-id="${esc(x.id)}">Archive</button></li>`).join('')}</ul>` : '<p class="ds-note">No active habits.</p>'}
+        <button class="btn primary block" style="margin-top:14px" data-action="habit-new">New habit</button>
+        ${ar.length ? `<div class="ds-section">Archived <span class="n">${ar.length}</span></div><ul class="ds-list hb-man">${ar.map(x => `<li class="ds-row"><button class="ds-main" data-action="habit-detail" data-id="${esc(x.id)}"><span class="ds-title">${esc(x.name)}</span><span class="ds-meta"><span>${C.habitLogs(state, x.id).length} check-ins kept</span></span></button>
+          <button class="btn sm ghost" data-action="hb-archive" data-id="${esc(x.id)}">Restore</button><button class="btn sm ghost danger" data-action="calm-delete" data-id="${esc(x.id)}">Delete</button></li>`).join('')}</ul>` : ''}`;
+    });
+  }
+  function schedText(x) {
+    const r = routinesOf(x).map(r => (ROUTINES.find(z => z[0] === r) || [])[1]).filter(Boolean).join(', ') || 'Anytime';
+    const days = x.type === 'weekdays' ? [1, 2, 3, 4, 5, 6, 0].filter(d => (x.days || []).includes(d)).map(d => ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d]).join(' ') : 'Every day';
+    return `${days} · ${r}`;
   }
 
   /* ----- Dashboard: one look at both sections ----- */
@@ -1490,7 +1649,8 @@
       if (a && body.contains(a) && /INPUT|TEXTAREA|SELECT/.test(a.tagName) && a.type !== 'checkbox') return; // user is typing
       const next = build();
       if (next == null) return closeSheet();
-      const sc = sh.scrollTop; body.innerHTML = next; sh.scrollTop = sc;
+      const sc = sh.scrollTop, hx = [...body.querySelectorAll('.ds-heat')].map(e => e.scrollLeft); body.innerHTML = next; sh.scrollTop = sc;
+      body.querySelectorAll('.ds-heat').forEach((e, i) => { e.scrollLeft = hx[i] != null ? hx[i] : e.scrollWidth; });
     } : null;
   }
   function closeSheet() {
@@ -2165,39 +2325,59 @@
       case 'calm-toggle': {
         const x = hab(d.id); if (!x) break;
         const k = todayKey(), key = x.id + '|' + k, cur = C.habitLog(state, x.id, k);
-        commit(() => putRec('habitLogs', cur ? Object.assign({}, state.habitLogs[key], { key, deleted: true }) : { key, habitId: x.id, date: k, tiny: false, at: T(), deleted: false }));
-        if (navigator.vibrate && !cur) navigator.vibrate(8);
+        if (!cur) popMark(key);
+        commit(() => setLog(x, k, !cur));
         break;
       }
       case 'calm-edit': case 'habit-sheet': openHabitSheet(d.id || null); break;
       case 'habit-new': openHabitSheet(null, { routines: d.r ? [d.r] : [] }); break;
-      case 'calm-delete': if (confirm('Delete this item? Its history is removed from the lists.')) { commit(() => putRec('habits', Object.assign({}, state.habits[d.id], { deleted: true }))); closeSheet(); } break;
+      case 'calm-delete': {
+        const x = hab(d.id); if (!x || !confirm(`Delete “${x.name}” and its history? Archive keeps the history instead.`)) break;
+        commitUndo(`Deleted ${x.name}`, () => putRec('habits', Object.assign({}, x, { deleted: true })));
+        if (!sheetRefresh) closeSheet(); break;
+      }
       case 'calm-exit': ui.view = 'dash'; render(); break;
       case 'calm-settings': openCalmSettings(); break;
       case 'task-sheet': openTaskSheet(d.id || null); break;
       case 'time-timer': if (!state.timer) startTimer(null, d.ref); refreshTimeBlocks(); break;
       case 'time-add': {
-        const m = +d.m, ref = d.ref, now = T(), d0 = C.startOfDay(now);
+        const m = +d.m, ref = d.ref, now = T(), d0 = +d.d || C.startOfDay(now), isToday = d0 === C.startOfDay(now);
         const kind = ref.startsWith('task:') ? 'task' : 'study', cat = kind === 'task' ? C.taskCategory(state, state.tasks[ref.slice(5)]) : 'study';
-        if (m > 0) commit(() => putRec('sessions', { id: C.uid(), subjectId: null, start: now - m * 60000, end: now, notes: '', taskRef: ref, source: 'manual', kind, category: cat }));
-        else {
-          let left = -m * 60000; const mine = C.liveSessions(state).filter(x => x.taskRef === ref && x.start >= d0).sort((a, b) => b.end - a.end);
-          if (!mine.length) { toast('Nothing logged today'); break; }
-          commit(() => { for (const x of mine) { if (left <= 0) break; const dur = x.end - x.start; if (dur <= left) { putRec('sessions', Object.assign({}, x, { deleted: true })); left -= dur; } else { putRec('sessions', Object.assign({}, x, { end: x.end - left })); left = 0; } } });
+        if (m > 0) {
+          const start = isToday ? Math.max(d0, now - m * 60000) : d0 + 12 * 3600000; // stays inside that day
+          commit(() => putRec('sessions', { id: C.uid(), subjectId: null, start, end: start + m * 60000, notes: '', taskRef: ref, source: 'manual', kind, category: cat }));
+        } else {
+          let left = -m * 60000; const mine = C.liveSessions(state).filter(x => x.taskRef === ref && x.start >= d0 && x.start < C.addDays(d0, 1)).sort((a, b) => b.end - a.end);
+          if (!mine.length) { toast('Nothing logged that day'); break; }
+          commitUndo('Removed 15 minutes', () => { for (const x of mine) { if (left <= 0) break; const dur = x.end - x.start; if (dur <= left) { putRec('sessions', Object.assign({}, x, { deleted: true })); left -= dur; } else { putRec('sessions', Object.assign({}, x, { end: x.end - left })); left = 0; } } });
         }
         refreshTimeBlocks(); break;
       }
       case 'ds-done-toggle': ui.showDone = !ui.showDone; render(); break;
       case 'ds-clear-done': if (confirm('Delete all completed tasks?')) commit(() => Object.values(state.tasks).filter(t => t.completed && !t.deleted).forEach(t => putRec('tasks', Object.assign({}, t, { deleted: true })))); break;
       case 'habit-detail': openHabitDetail(d.id); break;
-      case 'heat-cell': {
-        const x = hab(d.id); if (!x || d.k > todayKey()) break;
-        const key = x.id + '|' + d.k, cur = C.habitLog(state, x.id, d.k);
-        commit(() => {
-          putRec('habitLogs', cur ? Object.assign({}, state.habitLogs[key], { key, deleted: true }) : { key, habitId: x.id, date: d.k, tiny: false, at: T(), deleted: false });
-          if (!cur && x.startDate && d.k < x.startDate) putRec('habits', Object.assign({}, x, { startDate: d.k })); // history before the start date counts too
-        });
+      case 'hb-toggle': toggleLog(hab(d.id), d.k); break;
+      case 'hb-mode': hp().mode = d.mode; render(); break;
+      case 'hb-nav': hpMove(+d.dir); render(); break;
+      case 'hb-goto': case 'hb-goday': {
+        const p = hp(); p.mode = d.mode || 'day'; p.t = d.k ? C.fromDayKey(d.k) : +d.t; render();
+        const card = document.querySelector('.hb-period'); if (card) window.scrollTo({ top: Math.max(0, card.getBoundingClientRect().top + window.scrollY - 12), behavior: 'smooth' });
         break;
+      }
+      case 'hb-filter': ui.hFilter = d.id || null; ui.hBar = null; render(); break;
+      case 'hb-bar': ui.hBar = +d.i; render(); break;
+      case 'hb-sel': ui.hSel = d.k && !(ui.hSel && ui.hSel.k === d.k && ui.hSel.id === d.id) ? { id: d.id, k: d.k } : null; render(); break;
+      case 'hb-manage': openHabitManage(); break;
+      case 'hb-move': {
+        const hs = activeHabits(), i = hs.findIndex(h => h.id === d.id), j = i + +d.dir; if (i < 0 || j < 0 || j >= hs.length) break;
+        [hs[i], hs[j]] = [hs[j], hs[i]];
+        commit(() => hs.forEach((h, n) => { if (h.order !== n) putRec('habits', Object.assign({}, h, { order: n })); }));
+        break;
+      }
+      case 'hb-archive': {
+        const x = hab(d.id); if (!x) break; const arch = x.status !== 'archived';
+        commitUndo(`${x.name} ${arch ? 'archived — history kept' : 'restored'}`, () => putRec('habits', Object.assign({}, x, { status: arch ? 'archived' : 'active' }, arch ? {} : { order: T() })));
+        if (!sheetRefresh) closeSheet(); break;
       }
       case 'calm-addtime': openAddTime(); break;
       case 'calm-timer': if (!state.timer) startTimer(null); break;
